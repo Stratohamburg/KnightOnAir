@@ -9,6 +9,7 @@ export interface RefitContext {
   upgrades: readonly string[];
   parts: readonly Part[];
   weapons: readonly RuntimeWeapon[];
+  shopTier?: number;
 }
 
 export function refitWeaponForEra(id: string, era: EraId): WeaponConfig {
@@ -47,7 +48,9 @@ export function isUpgradeEligible(context: RefitContext, upgrade: Upgrade) {
   const fits = !upgrade.weapons?.length ||
     context.weapons.length + upgrade.weapons.length <= weaponCapacity(context) + (upgrade.capacityContribution ?? 0);
   const limit = refitLimit(context, upgrade);
+  const tier = upgrade.shopTier ?? 1;
   return uses < limit &&
+    (context.shopTier === undefined || tier <= context.shopTier) &&
     weaponEraCompatible && eraCompatible && !conflicts && prerequisites && fits;
 }
 

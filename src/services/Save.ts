@@ -105,6 +105,8 @@ export class SaveStore {
   }
   record(world: World) {
     if (this.recorded.has(world)) return [];
+    if (!world.result.outcome) return [];
+    if (!world.commitSettlement()) return [];
     this.recorded.add(world);
     const s = this.data;
     const result = world.mission?.result;
@@ -114,7 +116,8 @@ export class SaveStore {
       s.clearedMissions.push(result.missionId);
     s.bestScore = Math.max(s.bestScore, world.score);
     s.bestTime = Math.max(s.bestTime, world.elapsed);
-    s.currency += world.coins;
+    const payout = world.result.coins;
+    s.currency += Number.isFinite(payout) && payout > 0 ? payout : 0;
     s.totalXp += world.score;
     s.sorties++;
     const unlocks = AIRFRAMES.filter(

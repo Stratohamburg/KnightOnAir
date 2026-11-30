@@ -345,9 +345,19 @@ export type WorldEvent =
   | { type: "missile_lock_warning"; time: number; enemyId: number; heading: number; aimX: number; aimZ: number; count: number; threat: number }
   | { type: "enemy_hit"; time: number; enemyId: number; amount: number; part?: string; snapshot: CombatSnapshot }
   | { type: "enemy_destroyed"; time: number; enemyId: number; kind: string; score: number; coins: number; combo: number; snapshot: CombatSnapshot }
+  | { type: "gold_dropped"; time: number; sourceId: number | string; amount: number; position: Point3; fragments: number }
   | { type: "player_hit"; time: number; amount: number; source: string; part?: string; snapshot: CombatSnapshot }
   | { type: "part_disabled"; time: number; owner: "player" | "enemy"; entityId: number | string; partId: string; label: string; snapshot: CombatSnapshot }
-  | { type: "pickup"; time: number; kind: PickupKind; amount: number };
+  | { type: "pickup"; time: number; kind: PickupKind; amount: number }
+  | { type: "coins_recovered"; time: number; amount: number; remaining: number }
+  | { type: "wave_started"; time: number; wave: number; duration: number; shopTier: number; boss: boolean }
+  | { type: "wave_warning"; time: number; wave: number; seconds: number }
+  | { type: "wave_completed"; time: number; wave: number; shopTier: number; recoveredCoins: number }
+  | { type: "shop_tier_unlocked"; time: number; tier: number; wave: number }
+  | { type: "intermission_opened"; time: number; wave: number; shopTier: number; pendingRecoveryCoins: number }
+  | { type: "intermission_closed"; time: number; wave: number }
+  | { type: "elite_chest_dropped"; time: number; chestId: number; sourceId: number | string; position: Point3 }
+  | { type: "elite_chest_claimed"; time: number; chestId: number; reward: string; amount?: number };
 export interface Pickup {
   active: boolean;
   x: number;
@@ -356,6 +366,43 @@ export interface Pickup {
   xp: number;
   life: number;
   kind: PickupKind;
+  sourceId?: number | string;
+}
+
+export interface EliteChest {
+  active: boolean;
+  id: number;
+  x: number;
+  z: number;
+  life: number;
+  sourceId: number | string;
+  claimed: boolean;
+  reward: { kind: "coins" | "upgrade" | "merge"; amount?: number; upgradeId?: string; allowTierBypass?: boolean };
+}
+
+export interface WaveState {
+  wave: number;
+  elapsed: number;
+  duration: number;
+  completedWaves: number;
+  shopTier: number;
+  pendingRecoveryCoins: number;
+  pendingPickupCoins: number;
+  rerollsThisWave: number;
+  lockedUpgradeId?: string;
+  bossDefeated: boolean;
+}
+
+export interface RunResult {
+  outcome: string;
+  score: number;
+  coins: number;
+  eliteChests: number;
+  completedWaves: number;
+  kills: number;
+  elapsed: number;
+  configuration: { frameId: string; upgrades: string[] };
+  settlementId: string;
 }
 export interface Bomb {
   startY: number;

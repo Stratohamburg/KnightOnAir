@@ -1,6 +1,7 @@
 import type { Slot, Stats } from "../simulation/types";
 import type { Airframe } from "./aircrafts";
 import { WEAPONS } from "./weapons";
+import type { ShopTier } from "./waves";
 export interface PartRecipe {
   kind: string;
   slot: Slot;
@@ -30,6 +31,8 @@ export interface Upgrade {
   conflicts?: string[];
   requires?: string[];
   unique?: boolean;
+  /** Earliest wave-end shop tier that may offer this upgrade. */
+  shopTier?: ShopTier;
 }
 const DEFAULT_UPGRADE_PRICES: Record<Upgrade["rarity"], number> = {
   common: 4,
@@ -550,6 +553,34 @@ export const UPGRADES: Upgrade[] = [
     parts: [],
   },
 ];
+
+const SHOP_TIER_BY_ID: Record<string, ShopTier> = {
+  twin_mount: 2,
+  stable_bomb_rack: 2,
+  turret_fast_traverse: 2,
+  left_wing_segment: 3,
+  right_wing_segment: 3,
+  left_engine: 3,
+  right_engine: 3,
+  giant_wing: 3,
+  bomb_bay: 3,
+  wing_turret: 3,
+  tail_side_bay: 3,
+  airship_gun_gallery: 3,
+  float_pylon: 3,
+  dual_engine: 4,
+  heavy_armor: 4,
+  modular_frame: 4,
+  twin_tail: 4,
+  reactor: 4,
+  rocket: 4,
+  napalm: 4,
+};
+
+// Keep the existing configuration readable while giving every enabled card a
+// deterministic tier for the wave-gated shop.
+for (const upgrade of UPGRADES) upgrade.shopTier ??= SHOP_TIER_BY_ID[upgrade.id] ?? (upgrade.rarity === "epic" ? 4 : upgrade.rarity === "rare" ? 2 : 1);
+
 const ho229Bays = (["left", "right"] as const).flatMap((hand): Upgrade[] => {
   const label = hand === "left" ? "左" : "右";
   const slot = hand === "left" ? "leftWing" : "rightWing";
@@ -559,12 +590,12 @@ const ho229Bays = (["left", "right"] as const).flatMap((hand): Upgrade[] => {
       description: "在中央翼段与" + label + "主翼之间接入一段带单台喷气发动机的翼根。", benefit: "发动机 +1 · 加速度 +16% · 极速 +0.8",
       cost: "同侧翼展增加 · 能耗 +8%", preview: slot,
       wingBay: { insertion: "root-before", width: 1.05 }, parts: [spar, engine(slot)],
-      add: { maxSpeed: .8 }, multiply: { acceleration: 1.16, energyDrain: 1.08 } },
+      add: { maxSpeed: .8 }, multiply: { acceleration: 1.16, energyDrain: 1.08 }, shopTier: 3 },
     { id: "ho229_" + hand + "_cannon", name: label + "外翼机炮段", rarity: "common", tag: "火力",
       description: "在" + label + "主翼与翼尖之间接入一段带单门前射机炮的翼段。", benefit: "新增一门独立航空机炮",
       cost: "同侧翼展增加 · 占用武器挂点", preview: slot,
       wingBay: { insertion: "tip-before", width: .58 }, capacityContribution: 1, parts: [spar, { kind: "cannon", slot, health: 22, weight: 4 }],
-      weapons: ["ww2_autocannon"] },
+      weapons: ["ww2_autocannon"], shopTier: 3 },
   ];
 });
 export const HO229_UPGRADES = [...ho229Bays,
@@ -605,6 +636,7 @@ export function validateUpgrade(upgrade: Upgrade): string[] {
   const errors: string[] = [];
   if (!/^[a-z][a-z0-9_]*$/.test(upgrade.id)) errors.push("invalid upgrade ID");
   if (!positiveInteger(upgradePrice(upgrade))) errors.push("invalid upgrade price");
+  if (upgrade.shopTier === undefined || ![1, 2, 3, 4].includes(upgrade.shopTier)) errors.push("invalid shop tier");
   if (upgrade.stackLimit !== undefined && (!positiveInteger(upgrade.stackLimit) || upgrade.unique))
     errors.push("invalid upgrade stack limit");
   if (upgrade.structureLength !== undefined && (!positiveLength(upgrade.structureLength) || !upgrade.parts.length))

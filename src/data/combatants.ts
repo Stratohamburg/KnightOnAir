@@ -56,7 +56,8 @@ export interface AirAttackProfile {
   actionCooldown?: number;
   aimTolerance?: number;
 }
-export interface NpcProfile { id: string; kind?: string; elite?: boolean; reinforcement?: string; spread?: number; radial?: boolean; combatantId: string; airAttack?: AirAttackProfile; behavior: { kind: BehaviorKind; targetPolicy: "player" | "route" | "intercept" | "escort" | "groundTarget" | "none"; preferredRange: [number, number]; engageRadius: number; disengageRange: number; leadTime: number; breakChance: number; patrolRoute?: string; escortAnchorTag?: string }; spawn: { phases: ("intro" | "skirmish" | "pressure" | "mixed")[]; weight: number; maxAlive: number; slotCost: number; formation?: "line" | "v" | "orbit" | "escort" | "crossing" }; rewards: { xp: number; coins: number; score: number; drops?: string[] }; }
+export interface EliteChestReward { kind: "coins" | "upgrade" | "merge"; amount?: number; upgradeId?: string; allowTierBypass?: boolean; }
+export interface NpcProfile { id: string; kind?: string; elite?: boolean; reinforcement?: string; spread?: number; radial?: boolean; combatantId: string; airAttack?: AirAttackProfile; behavior: { kind: BehaviorKind; targetPolicy: "player" | "route" | "intercept" | "escort" | "groundTarget" | "none"; preferredRange: [number, number]; engageRadius: number; disengageRange: number; leadTime: number; breakChance: number; patrolRoute?: string; escortAnchorTag?: string }; spawn: { phases: ("intro" | "skirmish" | "pressure" | "mixed")[]; weight: number; maxAlive: number; slotCost: number; formation?: "line" | "v" | "orbit" | "escort" | "crossing" }; rewards: { xp: number; coins: number; score: number; drops?: string[]; chest?: EliteChestReward }; }
 export interface ConfigDiagnostic { id: string; errors: string[]; }
 
 const fighterSheetFor = (frame: Airframe) =>
@@ -378,7 +379,7 @@ export const NPC_PROFILES: Record<string, NpcProfile> = Object.fromEntries(Objec
     airAttack: enemy.layer === "air" ? airAttackFor(kind) : undefined,
     behavior: { kind, targetPolicy, preferredRange: [12, 28], engageRadius: 24, disengageRange: 45, leadTime: .35, breakChance: .1, ...(enemy.layer === "air" || kind === "static" ? {} : { patrolRoute: route }), ...(kind === "escort" ? { escortAnchorTag: "elite" } : {}) },
     spawn: { phases: ["intro", "skirmish", "pressure", "mixed"], weight: 1, maxAlive: id === "elite" ? 1 : enemy.layer === "air" ? 5 : 4, slotCost: id === "elite" ? 4 : 1 },
-    rewards: { xp: enemy.xp, coins: enemy.coins, score: enemy.xp * 4 },
+    rewards: { xp: enemy.xp, coins: enemy.coins, score: enemy.xp * 4, chest: id === "elite" ? { kind: "coins", amount: Math.max(24, enemy.coins) } : undefined },
   } satisfies NpcProfile];
 }));
 const phases: NpcProfile["spawn"]["phases"] = ["intro", "skirmish", "pressure", "mixed"];
@@ -455,7 +456,7 @@ for (const [era, kind, name, template, behavior, availableFrom, health, speed, t
     },
     spawn: { ...original.spawn, phases: elite ? [] : phases.slice(phases.indexOf(availableFrom as typeof phases[number])),
       maxAlive: elite ? 1 : original.spawn.maxAlive, slotCost: elite ? 1 : original.spawn.slotCost },
-    rewards: { xp, coins, score: xp * 4, drops: elite ? ["repairLarge"] : undefined },
+    rewards: { xp, coins, score: xp * 4, drops: elite ? ["repairLarge"] : undefined, chest: elite ? { kind: "coins", amount: Math.max(24, coins * 2) } : undefined },
   };
 }
 
@@ -540,6 +541,13 @@ export function validateNpcProfile(profile: NpcProfile, combatants: ReadonlyMap<
   if (!Number.isInteger(profile.spawn.maxAlive) || profile.spawn.maxAlive < 1 ||
       !Number.isInteger(profile.spawn.slotCost) || profile.spawn.slotCost < 1 ||
       !Number.isFinite(profile.spawn.weight) || profile.spawn.weight < 0) errors.push("invalid spawn budget");
+  if (!Number.isSafeInteger(profile.rewards.coins) || profile.rewards.coins < 0 ||
+      !Number.isSafeInteger(profile.rewards.score) || profile.rewards.score < 0 ||
+      !Number.isFinite(profile.rewards.xp) || profile.rewards.xp < 0) errors.push("invalid reward values");
+  if (profile.rewards.chest &&
+      (profile.rewards.chest.kind === "coins" && (!Number.isSafeInteger(profile.rewards.chest.amount) || (profile.rewards.chest.amount ?? 0) <= 0) ||
+       profile.rewards.chest.kind === "upgrade" && typeof profile.rewards.chest.upgradeId !== "string"))
+    errors.push("invalid elite chest reward");
   if (["patrol", "convoy"].includes(profile.behavior.kind) && !profile.behavior.patrolRoute) errors.push("route behavior needs patrolRoute");
   if (profile.behavior.kind === "escort" && !profile.behavior.escortAnchorTag) errors.push("escort behavior needs escortAnchorTag");
   if (config?.frame.model === "air") {

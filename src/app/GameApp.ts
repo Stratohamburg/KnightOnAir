@@ -7,7 +7,7 @@ import { WEAPONS } from "../data/weapons";
 import { resolveMissionFrame, validateCampaignMissions } from "../simulation/MissionValidation";
 import { combatantById } from "../data/combatants";
 import { QUALITIES, RULES, type Quality } from "../data/config";
-import { World, requiredXp } from "../simulation/World";
+import { World } from "../simulation/World";
 import { Renderer } from "../rendering/Renderer";
 import { upgradeInstallSeconds } from "../rendering/UpgradeAircraft";
 import { cloudDiagnostics } from "../rendering/RenderDiagnostics";
@@ -372,7 +372,7 @@ export class GameApp {
 
   private startBattle() {
     this.screen = "battle";
-    this.world = new World(this.sortieFrame, this.sortieSeed, { missionEra: this.sortieEra, mission: this.selectedMission });
+    this.world = new World(this.sortieFrame, this.sortieSeed, { missionEra: this.sortieEra, mission: this.selectedMission, waveEconomy: !this.selectedMission });
     if (this.renderer) {
       const renderer = this.renderer;
       this.world.isSpawnVisible = this.world.mission
@@ -441,11 +441,17 @@ export class GameApp {
         "energy-text": `${Math.round(energy * 100)}%`,
         "battle-time": formatClock(w.elapsed),
         "battle-score": `${formatCount(w.score)} PTS`,
-        "level-label": `LV.${String(w.level).padStart(2, "0")}`,
-        "kills-label": `击毁 ${w.kills} · 金币 ${w.coins}`,
+        "wave-label": w.usesWaveEconomy ? `WAVE ${String(w.wave).padStart(2, "0")} / 12` : "",
+        "wave-countdown": w.usesWaveEconomy ? `${Math.max(0, Math.ceil(w.waveDuration - w.waveElapsed))}s` : "",
+        "shop-tier-label": w.usesWaveEconomy ? `T${w.shopTier}` : "",
+        "coins-label": `${w.coins} 金币`,
+        "pending-coins-label": w.pendingPickupCoins || w.pendingRecoveryCoins
+          ? `待处理 ${w.pendingPickupCoins + w.pendingRecoveryCoins}` : "",
+        "chest-label": w.chests.some(chest => chest.active && !chest.claimed)
+          ? `宝箱 ${w.chests.filter(chest => chest.active && !chest.claimed).length}` : "",
+        "kills-label": `击毁 ${w.kills}`,
         "combo-label": w.combo > 1.1 ? `连击 ×${w.combo.toFixed(1)}` : "",
         "wind-label": w.wind.gust > 0.8 ? "⚑ 强风" : "↗ 微风",
-        "upgrade-count": String(w.upgradesAvailable),
         "flight-mode": w.isBombing ? `稳定 ${Math.round(w.stability * 100)}%` : "空战巡航",
         "speed-value": p.speed.toFixed(1),
         "energy-state": p.boostLocked
@@ -466,10 +472,10 @@ export class GameApp {
       meters: {
         "health-fill": p.health / maxHealth,
         "energy-fill": energy,
-        "xp-fill": w.xp / requiredXp(w.level),
+        "wave-fill": w.usesWaveEconomy && w.waveDuration > 0 ? w.waveElapsed / w.waveDuration : 0,
       },
       bombing: w.isBombing,
-      upgradeAvailable: w.upgradesAvailable > 0,
+      upgradeAvailable: w.shopOpen || (!w.usesWaveEconomy && w.upgradesAvailable > 0),
       bombAvailable: bomb.canToggleBombing,
       bombReady: w.canBomb,
       bombStatus: bomb.status,
@@ -890,6 +896,18 @@ export class GameApp {
       case "return-from-upgrade":
         if (this.modal === "upgrade" && this.world?.returnFromUpgrade()) this.finishUpgradeView();
         break;
+      case "reroll-shop": {
+        const world = this.world;
+        if (this.modal !== "upgrade" || !world || !world.rerollUpgrades()) break;
+        this.overlays.innerHTML = dialog("波末商店", renderUpgradeModal(world), "upgrade-modal");
+        this.updateHud();
+        break;
+      }
+      case "lock-upgrade":
+        if (this.modal === "upgrade" && this.world?.toggleUpgradeLock(el.dataset.lockUpgrade)) {
+          this.overlays.innerHTML = dialog("波末商店", renderUpgradeModal(this.world), "upgrade-modal");
+        }
+        break;
       case "bomb-mode":
         this.world?.toggleBombing();
         this.stick.reset();
@@ -1061,14 +1079,18 @@ export class GameApp {
           return this.stick.read(RULES.step);
         });
         const events = this.world.consumeEvents();
+        if (events.some(event => event.type === "intermission_opened") && this.modal !== "upgrade") this.showModal("upgrade");
         if (events.some(event => event.type === "upgrade_installed")) this.updateHud();
         this.combatHud?.consume(events);
         this.audio.consumeBattle(events);
         this.renderer?.render(this.world, dt, { display: false, events });
         if (world.upgradeInstallation) {
           this.upgradeInstallTime += dt;
-          if (this.upgradeInstallTime >= upgradeInstallSeconds && world.finishUpgradeInstallation())
-            this.finishUpgradeView();
+          if (this.upgradeInstallTime >= upgradeInstallSeconds && world.finishUpgradeInstallation()) {
+            if (world.shopOpen) {
+              this.overlays.innerHTML = dialog("波末商店", renderUpgradeModal(world), "upgrade-modal");
+            } else this.finishUpgradeView();
+          }
         }
         this.updateCombatHud(dt);
         this.hudTimer += dt;

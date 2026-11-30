@@ -103,14 +103,15 @@ function markup(mission: string, era: string) {
       </div>
       <div class="battle-clock">
         <span class="eyebrow">${mission} · ${era}</span>
-        <div class="battle-clock-row"><b id="battle-time">00:00</b><small id="battle-score">0 PTS</small></div>
+      <div class="battle-clock-row"><b id="battle-time">00:00</b><small id="battle-score">0 PTS</small></div>
+      <div class="battle-economy"><span id="wave-label">WAVE 01 / 12</span><span id="wave-countdown">20s</span><span id="shop-tier-label">T1</span></div>
         <div id="mission-objective" class="mission-objective"></div>
       </div>
       <div class="battle-top-actions">
         ${button("pause", icon("pause"), "icon-button pause-button", 'aria-label="暂停游戏"')}
       </div>
     </header>
-    <div class="xp-bar"><i id="xp-fill"></i><span id="level-label">LV.01</span><small class="quality-chip" id="quality-readout"></small></div>
+    <div class="wave-bar"><i id="wave-fill"></i><span id="coins-label">0 金币</span><small class="quality-chip" id="quality-readout"></small></div>
     <div class="battle-announcement" id="battle-notice" role="status" aria-live="polite"></div>
     <div class="battle-status">
       <div class="control-readout">
@@ -121,10 +122,11 @@ function markup(mission: string, era: string) {
       <span id="kills-label"></span><span id="combo-label"></span><span id="wind-label"></span><span id="environment-notice" role="status"></span></div>
     <div class="control-deck" data-bombing="false">
       <div class="deck-top">
-        <button type="button" class="upgrade-button" data-action="upgrade" id="upgrade-button" disabled>${icon("wrench")}<span>改装</span><b id="upgrade-count">0</b></button>
+        <button type="button" class="upgrade-button" data-action="upgrade" id="upgrade-button" disabled>${icon("wrench")}<span>商店</span></button>
         <button type="button" class="mode-button" data-action="bomb-mode" id="mode-button" aria-pressed="false">${icon("target")}<span>轰炸</span><i></i></button>
         <span id="mission-prompt" class="mission-prompt"></span>
       </div>
+      <div class="economy-strip"><span id="pending-coins-label"></span><span id="chest-label"></span></div>
       <div class="deck-main">
         <div class="stick-surface" role="slider" aria-label="飞行摇杆，外圈加力" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
           <div class="stick-base">
@@ -176,9 +178,11 @@ export class BattleStatus {
       const node = this.nodes.get(id);
       if (node) setMeter(node, value);
     }
-    const upgrade = this.nodes.get("upgrade-button") as HTMLButtonElement;
-    upgrade.disabled = !view.upgradeAvailable;
-    upgrade.classList.toggle("available", view.upgradeAvailable);
+    const upgrade = this.nodes.get("upgrade-button") as HTMLButtonElement | undefined;
+    if (upgrade) {
+      upgrade.disabled = !view.upgradeAvailable;
+      upgrade.classList.toggle("available", view.upgradeAvailable);
+    }
 
     const mode = this.nodes.get("mode-button") as HTMLButtonElement;
     mode.setAttribute("aria-pressed", String(view.bombing));

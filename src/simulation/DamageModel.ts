@@ -14,7 +14,7 @@ export function stateFor(part: Part): PartDamageState {
   // A zero-health assembly remains attached and visibly damaged until the
   // aircraft itself is destroyed. Death is the only transition that releases
   // detachable assemblies.
-  if (part.health <= 0) return "disabled";
+  if (part.health <= 0) return part.visual?.detachable ? "destroyed" : "disabled";
   const ratio = healthFactor(part);
   return ratio > 0.7 ? "intact" : ratio > 0.4 ? "damaged" : "critical";
 }

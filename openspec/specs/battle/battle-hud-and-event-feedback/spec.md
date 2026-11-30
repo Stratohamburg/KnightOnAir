@@ -8,17 +8,27 @@
 
 ### Requirement: Player status HUD
 
-HUD MUST 展示生命、加力储备、XP、等级、时间、分数、战斗阶段和可用升级次数，并与世界状态同步。
+HUD MUST 展示生命、加力储备、本局金币、当前波次、波次剩余时间、商店层级、精英宝箱状态、分数和战斗阶段，并与世界状态同步。第一版不要求显示 XP、等级或升级次数。
 
 #### Scenario: Health changes
 
 - **WHEN** 玩家受到伤害或获得修理
 - **THEN** 生命数值和进度条在下一次 HUD 更新中反映新的状态
 
-#### Scenario: Upgrade count
+#### Scenario: Gold balance
 
-- **WHEN** 玩家获得或消费升级次数
-- **THEN** 升级按钮状态和数量标记同步变化
+- **WHEN** 玩家拾取、回收或消费金币
+- **THEN** HUD 的本局金币余额和待拾取或待回收提示同步变化
+
+#### Scenario: Wave and shop tier
+
+- **WHEN** 波次开始、波次结束或商店层级解锁
+- **THEN** HUD 同步显示当前波次、剩余时间和已开放的商店层级
+
+#### Scenario: Elite chest state
+
+- **WHEN** 精英敌人掉落或玩家领取精英宝箱
+- **THEN** HUD 显示待领取、领取中或已领取状态，并同步奖励反馈
 
 ### Requirement: Threat awareness
 
@@ -41,7 +51,7 @@ HUD MUST 通过雷达、边缘指示、攻击状态和开火告警表达屏幕�
 
 ### Requirement: Combat event consumption
 
-HUD 和音频系统 MUST 通过公开战斗事件消费击毁、部件损伤、部件禁用、命中、拾取和告警，不直接修改模拟状态。
+HUD 和音频系统 MUST 通过公开战斗事件消费击毁、金币掉落、金币拾取、金币回收、精英宝箱、波次结束、商店层级解锁、部件损伤、部件禁用、命中和告警，不直接修改模拟状态。
 
 #### Scenario: Enemy hit
 
@@ -57,6 +67,16 @@ HUD 和音频系统 MUST 通过公开战斗事件消费击毁、部件损伤、�
 
 - **WHEN** 世界发出敌人击毁事件
 - **THEN** HUD 显示目标类型和分数，场景播放强于普通命中的爆炸、烟雾和碎屑反馈，反馈列表只保留最近三项
+
+#### Scenario: Gold scattered after destruction
+
+- **WHEN** 敌机、气球或固定目标被击毁并产生金币奖励
+- **THEN** 场景在击毁区域显示金币散落，HUD 显示待拾取价值，且同一目标不重复产生基础奖励
+
+#### Scenario: Wave completed
+
+- **WHEN** 普通波次计时结束
+- **THEN** HUD 显示波次完成、回收金币和波末商店状态，进入下一波前持续显示商店层级
 
 ### Requirement: Impact feedback readability
 
@@ -74,7 +94,7 @@ HUD 和音频系统 MUST 通过公开战斗事件消费击毁、部件损伤、�
 
 ### Requirement: Action availability feedback
 
-HUD MUST 显示升级可用次数，以及投弹的准备、装填和可投放状态。
+HUD MUST 显示金币购买、刷新、锁定、精英宝箱领取，以及投弹的准备、装填和可投放状态。金币不足时 MUST 显示价格差额。
 
 #### Scenario: Bomb reload indicator
 

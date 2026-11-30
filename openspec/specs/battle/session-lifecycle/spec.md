@@ -2,7 +2,7 @@
 
 ## Purpose
 
-定义一局战斗从开始、巡航、轰炸、暂停、升级、死亡到结算的运行生命周期，保证模拟时间和玩家可见阶段保持一致，并定义局内飞行状态随操控意图和机体能力的推进方式。
+定义一局战斗从开始、巡航、轰炸、波次、波末商店、暂停、死亡到结算的运行生命周期，保证模拟时间和玩家可见阶段保持一致，并定义局内飞行状态随操控意图和机体能力的推进方式。
 
 ## Requirements
 
@@ -31,12 +31,42 @@
 
 ### Requirement: Battle phase transitions
 
-战斗 MUST 支持普通战斗、轰炸、升级、暂停、死亡和结算阶段，并且每个阶段只能通过定义的动作进入或退出。
+战斗 MUST 支持普通战斗、轰炸、波末商店、升级安装、暂停、死亡和结算阶段，并且每个阶段只能通过定义的动作进入或退出。普通波次结束后 MUST 先进入波末商店，商店完成前不得开始下一波。
 
 #### Scenario: Enter bombing mode
 
 - **WHEN** 玩家在普通战斗中切换轰炸模式并具有兼容的轰炸挂载
 - **THEN** 世界进入轰炸阶段并使用轰炸规则更新玩家和准心
+
+#### Scenario: Timer ends normal wave
+
+- **WHEN** 普通波次达到配置的持续时间
+- **THEN** 世界结束该波次，不要求清空所有敌人，回收未拾取金币并进入波末商店
+
+#### Scenario: Visible clear does not end normal wave
+
+- **WHEN** 玩家在普通波次计时结束前击毁当前画面中的全部敌人
+- **THEN** 世界继续推进当前波次并允许后续敌人生成，不提前进入商店
+
+#### Scenario: Shop blocks next wave
+
+- **WHEN** 世界处于波末商店或安装改装状态
+- **THEN** 敌人、投射物、风场、冷却、金币寿命和波次计时停止，下一波不会开始
+
+#### Scenario: Start next wave
+
+- **WHEN** 玩家完成波末商店并选择开始下一波
+- **THEN** 世界退出商店阶段，按下一波配置生成敌群并恢复战斗计时
+
+#### Scenario: Normal boss defeat ends final wave
+
+- **WHEN** 普通模式下最终 Boss 被击毁
+- **THEN** 世界跳过后续普通敌群和商店，进入结算阶段
+
+#### Scenario: Endless boss does not end immediately
+
+- **WHEN** Endless 模式下最终 Boss 被击毁
+- **THEN** 世界继续当前 Boss 波直到时长结束，再进入后续 Endless 波次
 
 #### Scenario: Death reaches result
 
@@ -45,7 +75,7 @@
 
 ### Requirement: Pause freezes simulation
 
-暂停和升级弹层期间，战斗时间、敌人、投射物、风场、拾取物、准心稳定度和冷却 MUST 停止推进。
+暂停、波末商店和升级安装期间，战斗时间、波次计时、敌人、投射物、风场、拾取物、金币寿命、准心稳定度和冷却 MUST 停止推进。
 
 #### Scenario: Pause and resume
 
@@ -56,6 +86,11 @@
 
 - **WHEN** 玩家在轰炸阶段打开升级并完成一次选择
 - **THEN** 世界恢复到轰炸阶段并保留升级前的战斗状态
+
+#### Scenario: Intermission preserves wave result
+
+- **WHEN** 玩家在波末商店中等待或操作一段真实时间
+- **THEN** 当前波次结果、回收金币、候选和商店刷新状态保持不变，世界时间不增加
 
 ### Requirement: Result state is terminal for the run
 

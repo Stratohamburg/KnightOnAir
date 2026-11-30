@@ -117,6 +117,16 @@ export class CombatHud {
       const text =
         event.type === "enemy_destroyed"
           ? `${event.kind} · +${event.score}`
+          : event.type === "gold_dropped"
+            ? `金币散落 · +${event.amount}`
+            : event.type === "coins_recovered"
+              ? `波末回收 · +${event.amount}`
+              : event.type === "wave_completed"
+                ? `第 ${event.wave} 波完成 · T${event.shopTier}`
+                : event.type === "elite_chest_dropped"
+                  ? "精英宝箱出现"
+                  : event.type === "elite_chest_claimed"
+                    ? "精英宝箱已领取"
           : event.type === "part_disabled"
             ? `${event.label}损毁`
             : "";

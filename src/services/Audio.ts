@@ -35,6 +35,8 @@ export class GameAudio {
       } else if (event.type === "enemy_destroyed") cue("kill", event.time);
       else if (event.type === "part_disabled") cue("part", event.time);
       else if (event.type === "pickup") cue(event.kind === "coin" ? "coin" : "heal", event.time);
+      else if (event.type === "gold_dropped" || event.type === "coins_recovered" || event.type === "elite_chest_claimed") cue("coin", event.time, .08);
+      else if (event.type === "wave_completed" || event.type === "shop_tier_unlocked") cue("upgrade", event.time, .2);
       else if (event.type === "enemy_fire" || event.type === "ground_attack" || event.type === "missile_lock_warning")
         cue("alert", event.time, .25);
     }

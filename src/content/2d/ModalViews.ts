@@ -109,6 +109,7 @@ export function renderMissionModal(
 }
 
 export function renderUpgradeModal(world: World) {
+  const waveShop = world.shopOpen;
   const isDr1 = world.player.frame.geometryProfile === "fokkerDr1";
   const choices = world.choices.map((upgrade) => {
     const price = upgradePrice(upgrade);
@@ -122,15 +123,17 @@ export function renderUpgradeModal(world: World) {
         </span>
         <span class="upgrade-price">${price} 金币</span>
       </button>
+      ${waveShop ? `<button type="button" class="upgrade-lock" data-action="lock-upgrade" data-lock-upgrade="${upgrade.id}">${world.waveState.lockedUpgradeId === upgrade.id ? "已锁定" : "锁定"}</button>` : ""}
       <button type="button" data-action="confirm-upgrade" class="upgrade-confirm" hidden disabled
         aria-label="确认安装${upgrade.name}，支付 ${price} 金币" aria-describedby="upgrade-payment">确认安装</button>
     </div>`;
   }).join("");
   const installed = world.upgradeInstallation && upgradeById(world.upgradeInstallation.upgradeId);
   return `<div class="upgrade-heading">
-      <h2>局内改装</h2>
-      <p class="upgrade-balance">${world.coins} 金币 · ${world.upgradesAvailable} 次</p>
-      <button type="button" data-action="return-from-upgrade" class="upgrade-return" ${installed ? "hidden" : ""}>返回战斗</button>
+      <h2>${waveShop ? `第 ${world.wave} 波完成 · 波末商店` : "局内改装"}</h2>
+      <p class="upgrade-balance">${world.coins} 金币${waveShop ? ` · 待回收 ${world.pendingRecoveryCoins} · T${world.shopTier}` : ` · ${world.upgradesAvailable} 次`}</p>
+      <div class="upgrade-shop-actions">${waveShop ? `<button type="button" data-action="reroll-shop" class="upgrade-return">刷新 ${world.rerollCost} 金币</button>` : ""}
+      <button type="button" data-action="return-from-upgrade" class="upgrade-return" ${installed ? "hidden" : ""}>${waveShop ? "开始下一波" : "返回战斗"}</button></div>
     </div>
     <p class="upgrade-payment" id="upgrade-payment" role="status">${installed ? "已支付 · 正在安装 " + installed.name : ""}</p>
     <div class="upgrade-choices">${choices}</div>`;
@@ -198,8 +201,9 @@ export function renderResultPage({ world, sorties, previousBest, bestScore, best
       <div class="result-grid">
         <div><span>巡航时间</span><b>${formatClock(world.elapsed)}</b></div>
         <div><span>击毁目标</span><b>${world.kills}</b></div>
-        <div><span>收集金币</span><b>+${world.coins}</b></div>
-        <div><span>最终等级</span><b>LV.${world.level}</b></div>
+        <div><span>本局金币</span><b>+${world.result.coins}</b></div>
+        <div><span>完成波次</span><b>${world.result.completedWaves}</b></div>
+        <div><span>精英宝箱</span><b>${world.result.eliteChests}</b></div>
         <div><span>安装部件</span><b>${world.player.upgrades.length}</b></div>
         <div><span>投弹命中</span><b>${world.bombsHit}/${world.bombsDropped}</b></div>
       </div>

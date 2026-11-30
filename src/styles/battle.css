@@ -378,8 +378,8 @@
   gap: 6px;
 }
 
-/* Thin 2px XP hairline gauge directly below top strip */
-.xp-bar {
+/* Thin 2px wave progress gauge directly below top strip */
+.wave-bar {
   position: absolute;
   top: calc(64px + env(safe-area-inset-top));
   left: 12px;
@@ -390,14 +390,14 @@
   z-index: 3;
 }
 
-.xp-bar > i {
+.wave-bar > i {
   display: block;
   height: 100%;
   background: var(--amber);
   transition: width 0.12s linear;
 }
 
-.xp-bar > span {
+.wave-bar > span {
   position: absolute;
   left: 0;
   top: 5px;
@@ -416,6 +416,42 @@
   font-size: var(--text-xs);
   color: var(--ink-muted);
   text-shadow: 0 1px 4px rgba(8, 16, 14, 0.9);
+}
+
+.battle-economy,
+.economy-strip {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 7px;
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  color: var(--ink-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.battle-economy {
+  margin-top: 3px;
+  color: var(--amber-bright);
+}
+
+.battle-economy span + span {
+  padding-left: 7px;
+  border-left: 1px solid var(--line-subtle);
+}
+
+.economy-strip {
+  position: absolute;
+  left: 12px;
+  right: 12px;
+  bottom: calc(100% + 8px);
+  justify-content: space-between;
+  pointer-events: none;
+  text-shadow: 0 1px 4px rgba(8, 16, 14, 0.9);
+}
+
+.economy-strip span:empty {
+  display: none;
 }
 
 .battle-announcement {

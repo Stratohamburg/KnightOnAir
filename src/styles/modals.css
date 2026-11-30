@@ -352,6 +352,29 @@
   font-size: var(--text-sm);
 }
 
+.upgrade-shop-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-inline-start: auto;
+}
+
+.upgrade-lock {
+  flex: none;
+  min-width: 42px;
+  padding-inline: 5px;
+  border: 1px solid var(--line-mid);
+  border-radius: var(--radius-sm);
+  color: var(--ink-muted);
+  font-size: var(--text-xs);
+}
+
+.upgrade-lock:hover,
+.upgrade-lock:focus-visible {
+  border-color: var(--amber);
+  color: var(--amber-bright);
+}
+
 .upgrade-payment { min-height: 16px; color: var(--amber); font-size: var(--text-xs); line-height: 16px; }
 .upgrade-modal .upgrade-choices { margin-top: 3px; gap: 4px; }
 .upgrade-option { display: flex; position: relative; align-items: stretch; gap: 4px; }

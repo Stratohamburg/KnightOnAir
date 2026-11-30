@@ -10,7 +10,8 @@ import {
   type EraId,
 } from "../data/combatants";
 import { WEAPONS, type WeaponConfig, type TargetLayer } from "../data/weapons";
-import { FOKKER_UPGRADES, HO229_UPGRADES, UPGRADES, refitStructureLength, upgradePrice, type Upgrade } from "../data/upgrades";
+import { FOKKER_UPGRADES, HO229_UPGRADES, UPGRADES, refitStructureLength, upgradePrice, upgradeById, type Upgrade } from "../data/upgrades";
+import type { EliteChestReward } from "../data/combatants";
 import type { Airframe } from "../data/aircrafts";
 import { ERAS, missionEraOf } from "../data/eras";
 import type { CampaignMission } from "../data/campaignMissions";
@@ -48,6 +49,7 @@ import { npcIntent, playerIntent, type NetworkController } from "./Controllers";
 import { partFromRecipe, refreshAirframeSilhouette } from "./parts";
 import { applyCenterlineLayout, defaultTopology, lineExtension, mountForPart, mountForUpgrade } from "./CenterlineLayout";
 import { legalUpgrades, refitWeaponForEra } from "./RefitRules";
+import { ELITE_CHEST_REWARDS, WAVE_CONFIGS, shopTierForCompletedWave, waveConfig, type ShopTier } from "../data/waves";
 import {
   NO_INPUT,
   type CombatEntity,
@@ -68,6 +70,9 @@ import {
   type UpgradePreview,
   type UpgradeInstalledEvent,
   type PickupKind,
+  type EliteChest,
+  type RunResult,
+  type WaveState,
 } from "./types";
 
 export const requiredXp = (level: number) =>
@@ -78,6 +83,15 @@ export class WorldClock {
   accumulator = 0;
 }
 interface RefitLayout { wingspan: number; length: number }
+interface WorldOptions {
+  director?: boolean;
+  supply?: boolean;
+  showroom?: boolean;
+  missionEra?: EraId;
+  mission?: CampaignMission;
+  waveEconomy?: boolean;
+  endless?: boolean;
+}
 
 export class World {
   readonly clock = new WorldClock();
@@ -101,6 +115,12 @@ export class World {
   private nextMissionSpawnAttempt = 0;
   private boundaryTurn?: Intent["continuousTurn"];
   private readonly replayControllers = new Map<number, { profile: NpcProfile; controller: NetworkController }>();
+  private readonly waveEconomyEnabled: boolean;
+  private readonly endless: boolean;
+  private waveWarningSent = false;
+  private readonly rewardedEnemyIds = new Set<number>();
+  private nextChestId = 1;
+  private settlementCommitted = false;
   private pendingSpawns: { kind: string; bearing: number; expires: number }[] = [];
   isSpawnVisible?: (x: number, y: number, z: number, radius: number) => boolean;
   enemies: Enemy[] = [];
@@ -147,6 +167,7 @@ export class World {
     life: 0,
     kind: "coin",
   }));
+  readonly chests: EliteChest[] = [];
   bombs: Bomb[] = [];
   fires: FireZone[] = [];
   score = 0;
@@ -188,12 +209,41 @@ export class World {
   boostStatePulse = 0;
   readonly terrainSeed = 491;
   readonly routes = createDefaultRoutes(this.terrainSeed);
+  readonly waveState: WaveState;
+  private readonly runResultState: RunResult = {
+    outcome: "",
+    score: 0,
+    coins: 0,
+    eliteChests: 0,
+    completedWaves: 0,
+    kills: 0,
+    elapsed: 0,
+    configuration: { frameId: "", upgrades: [] },
+    settlementId: "",
+  };
 
   constructor(
     frame: Airframe,
     seed = Date.now(),
-    private options: { director?: boolean; supply?: boolean; showroom?: boolean; missionEra?: EraId; mission?: CampaignMission } = {},
+    private options: WorldOptions = {},
   ) {
+    // The constructor remains backwards compatible for simulation callers.
+    // The application opts into the wave economy explicitly, while missions
+    // and showroom worlds continue to use their existing lifecycle.
+    this.waveEconomyEnabled = options.waveEconomy ?? false;
+    this.endless = options.endless ?? false;
+    const firstWave = waveConfig(1);
+    this.waveState = {
+      wave: firstWave.wave,
+      elapsed: 0,
+      duration: firstWave.duration,
+      completedWaves: 0,
+      shopTier: firstWave.shopTier,
+      pendingRecoveryCoins: 0,
+      pendingPickupCoins: 0,
+      rerollsThisWave: 0,
+      bossDefeated: false,
+    };
     if (options.mission) {
       const issues = validateCampaignMissions([options.mission], this.routes);
       if (issues.length) throw new Error(issues.join("\n"));
@@ -245,6 +295,9 @@ export class World {
     this.syncPlayerHealth();
     this.player.damage = evaluateDamage(this.player.parts);
     this.actors.push(this.player);
+    this.runResultState.configuration.frameId = frame.id;
+    if (this.waveEconomyEnabled)
+      this.emit({ type: "wave_started", time: 0, wave: 1, duration: firstWave.duration, shopTier: firstWave.shopTier, boss: firstWave.boss });
     this.telemetry.record(0, "session_start", { frame: frame.id, seed });
     this.updateMissionEncounters(true);
     // First encounter approaches from beyond the viewport; the opening coins teach steering.
@@ -349,6 +402,45 @@ export class World {
   get elapsed() {
     return this.clock.elapsed;
   }
+  get wave() {
+    return this.waveState.wave;
+  }
+  get waveElapsed() {
+    return this.waveState.elapsed;
+  }
+  get waveDuration() {
+    return this.waveState.duration;
+  }
+  get completedWaves() {
+    return this.waveState.completedWaves;
+  }
+  get shopTier(): ShopTier {
+    return this.waveState.shopTier as ShopTier;
+  }
+  get pendingRecoveryCoins() {
+    return this.waveState.pendingRecoveryCoins;
+  }
+  get pendingPickupCoins() {
+    return this.waveState.pendingPickupCoins;
+  }
+  get shopOpen() {
+    return this.waveEconomyEnabled && this.phase === "upgrade" && this.waveState.completedWaves > 0;
+  }
+  get usesWaveEconomy() {
+    return this.waveEconomyEnabled;
+  }
+  get waveConfig() {
+    return waveConfig(this.waveState.wave);
+  }
+  get rerollCost() {
+    return Math.max(2, Math.floor(this.waveState.wave * .75) + this.waveState.rerollsThisWave * Math.max(1, Math.floor(this.waveState.wave * .4)));
+  }
+  get eliteChestCount() {
+    return this.chests.filter(chest => chest.claimed).length;
+  }
+  get result(): RunResult {
+    return { ...this.runResultState, configuration: { ...this.runResultState.configuration, upgrades: [...this.runResultState.configuration.upgrades] } };
+  }
   surfaceHeight(x: number, z: number) {
     return sampleSurfaceHeight(x, z, this.terrainSeed);
   }
@@ -439,7 +531,9 @@ export class World {
     this.updateWeapons(dt);
     this.updateProjectiles(dt);
     this.updatePickups(dt);
+    this.updateChests(dt);
     this.updateBombing(dt, input);
+    this.updateWave(dt);
     this.speedIntegral += this.player.speed * dt;
     if (this.player.health <= 0) {
       this.end("aircraft_destroyed");
@@ -460,6 +554,91 @@ export class World {
       this.nextMissionSpawnAttempt = this.elapsed;
       this.message(run.stage.action);
     }
+  }
+  private updateWave(dt: number) {
+    if (!this.waveEconomyEnabled || !["battle", "bombing"].includes(this.phase)) return;
+    this.waveState.elapsed += dt;
+    const remaining = this.waveState.duration - this.waveState.elapsed;
+    if (!this.waveWarningSent && remaining <= 5 && remaining > 0) {
+      this.waveWarningSent = true;
+      this.emit({ type: "wave_warning", time: this.elapsed, wave: this.wave, seconds: Math.ceil(remaining) });
+    }
+    if (this.waveState.elapsed + 1e-9 >= this.waveState.duration) {
+      this.waveState.elapsed = this.waveState.duration;
+      this.completeWave();
+    }
+  }
+  private completeWave() {
+    if (!this.waveEconomyEnabled || !["battle", "bombing"].includes(this.phase)) return;
+    const config = this.waveConfig;
+    this.recoverUncollectedCoins();
+    this.enemies = this.enemies.filter((enemy) => {
+      const profile = this.replayControllers.get(enemy.id)?.profile ?? npcProfileById(enemy.kind, this.era);
+      const keep = profile?.elite === true && config.boss && enemy.health > 0;
+      return keep;
+    });
+    this.syncActorCollection();
+    this.waveState.completedWaves = Math.max(this.waveState.completedWaves, this.wave);
+    this.waveState.shopTier = shopTierForCompletedWave(this.waveState.completedWaves);
+    this.emit({ type: "wave_completed", time: this.elapsed, wave: this.wave, shopTier: this.shopTier, recoveredCoins: this.waveState.pendingRecoveryCoins });
+    this.emit({ type: "intermission_opened", time: this.elapsed, wave: this.wave, shopTier: this.shopTier, pendingRecoveryCoins: this.waveState.pendingRecoveryCoins });
+    if (this.waveState.shopTier > (waveConfig(Math.max(1, this.wave - 1)).shopTier))
+      this.emit({ type: "shop_tier_unlocked", time: this.elapsed, tier: this.shopTier, wave: this.wave });
+    this.waveState.rerollsThisWave = 0;
+    this.waveWarningSent = false;
+    const resume = this.phase as "battle" | "bombing";
+    this.upgradeMode = this.resumePhase = resume;
+    this.phase = "upgrade";
+    this.clock.timeScale = 0;
+    this.choices = [];
+    this.clearUpgradeSelection();
+    this.rollUpgradeChoices(this.legalUpgradeOptions);
+  }
+  private recoverUncollectedCoins() {
+    let recovered = 0;
+    for (const item of this.pickups.items) {
+      if (!item.active || item.kind !== "coin") continue;
+      recovered += item.value;
+      item.active = false;
+    }
+    const total = this.waveState.pendingRecoveryCoins + recovered;
+    this.waveState.pendingRecoveryCoins = total;
+    this.waveState.pendingPickupCoins = 0;
+    if (total > 0) {
+      this.coins += total;
+      this.emit({ type: "coins_recovered", time: this.elapsed, amount: total, remaining: this.waveState.pendingRecoveryCoins });
+    }
+  }
+  startNextWave() {
+    if (!this.waveEconomyEnabled || this.phase !== "upgrade" || this.upgradeInstallation) return false;
+    if (this.wave >= WAVE_CONFIGS.length) {
+      if (this.endless) {
+        this.waveState.wave += 1;
+      } else {
+        this.end("victory", "完成全部波次");
+        return true;
+      }
+    } else this.waveState.wave += 1;
+    const next = waveConfig(this.waveState.wave);
+    this.waveState.elapsed = 0;
+    this.waveState.duration = next.duration;
+    this.waveState.shopTier = shopTierForCompletedWave(this.waveState.completedWaves);
+    this.waveState.pendingRecoveryCoins = 0;
+    this.waveState.pendingPickupCoins = 0;
+    this.waveState.rerollsThisWave = 0;
+    this.waveState.bossDefeated = false;
+    this.waveWarningSent = false;
+    this.choices = [];
+    this.clearUpgradeSelection();
+    this.phase = this.upgradeMode;
+    this.clock.timeScale = 1;
+    this.clock.accumulator = 0;
+    this.emit({ type: "intermission_closed", time: this.elapsed, wave: this.wave });
+    this.emit({ type: "wave_started", time: this.elapsed, wave: this.wave, duration: next.duration, shopTier: this.shopTier, boss: next.boss });
+    return true;
+  }
+  beginNextWave() {
+    return this.startNextWave();
   }
   consumeEvents() {
     const events = this.eventQueue.slice();
@@ -1391,7 +1570,8 @@ export class World {
     this.damageEntity(e, part, damage, x ?? e.x, z ?? e.z, "damage", "enemy", this.impactSnapshot(e, x ?? e.x, z ?? e.z, type));
   }
   private finishEnemy(e: Enemy, type: DamageType) {
-    if (e.health > 0) return;
+    if (e.health > 0 || this.rewardedEnemyIds.has(e.id)) return;
+    this.rewardedEnemyIds.add(e.id);
     this.detachDestroyedParts(e, "enemy");
     this.mission?.destroyed(e.id);
     if (e.factionId === "player") return;
@@ -1400,15 +1580,7 @@ export class World {
     if (!profile || !config) return;
     this.kills++;
     this.score += Math.round(profile.rewards.score * this.combo);
-    this.awardXp(profile.rewards.xp);
-    for (let i = 0; i < Math.min(profile.rewards.coins, 6); i++)
-      this.spawnPickup(
-        "coin",
-        e.x + this.random.range(-1.5, 1.5),
-        e.z + this.random.range(-1.5, 1.5),
-        Math.ceil(profile.rewards.coins / 6),
-        8,
-      );
+    this.dropGoldReward(e, profile.rewards.coins);
     for (const drop of profile.rewards.drops ?? [])
       if (drop === "repairLarge" || drop === "repairSmall") this.spawnPickup(drop, e.x, e.z);
     this.emit({
@@ -1421,7 +1593,82 @@ export class World {
       combo: this.combo,
       snapshot: this.impactSnapshot(e, e.x, e.z, type),
     });
+    if (profile.elite || profile.rewards.chest) {
+      const configured = profile.rewards.chest;
+      const reward = configured && configured.kind !== "coins"
+        ? configured
+        : ELITE_CHEST_REWARDS[e.id % ELITE_CHEST_REWARDS.length];
+      this.dropEliteChest(e, reward);
+    }
+    if (this.waveEconomyEnabled && this.waveConfig.boss && profile.elite) {
+      this.waveState.bossDefeated = true;
+      if (!this.endless) this.end("victory", "Boss 击破");
+    }
     if (["depot", "fuel_truck"].includes(e.kind)) this.explode(e.x, e.z, 5, 90, ["ground"], e.id);
+  }
+  private dropGoldReward(source: Enemy, amount: number) {
+    if (!Number.isSafeInteger(amount) || amount <= 0) return;
+    const fragments = Math.min(6, Math.max(1, Math.ceil(amount / 3)));
+    let spawned = 0;
+    for (let i = 0; i < fragments; i++) {
+      const value = Math.floor(amount / fragments) + Number(i < amount % fragments);
+      const item = this.spawnPickup("coin", source.x + this.random.range(-1.5, 1.5), source.z + this.random.range(-1.5, 1.5), value, 0, source.id);
+      if (item) spawned++;
+    }
+    this.waveState.pendingPickupCoins += amount;
+    this.emit({ type: "gold_dropped", time: this.elapsed, sourceId: source.id, amount, position: { x: source.x, y: RULES.flightAltitude, z: source.z }, fragments: spawned });
+  }
+  private dropEliteChest(source: Enemy, reward: EliteChestReward = { kind: "coins", amount: 24 }) {
+    const chest: EliteChest = {
+      active: true,
+      id: this.nextChestId++,
+      x: source.x,
+      z: source.z,
+      life: 90,
+      sourceId: source.id,
+      claimed: false,
+      reward,
+    };
+    this.chests.push(chest);
+    this.emit({ type: "elite_chest_dropped", time: this.elapsed, chestId: chest.id, sourceId: source.id, position: { x: chest.x, y: RULES.flightAltitude, z: chest.z } });
+  }
+  claimEliteChest(chestId: number) {
+    const chest = this.chests.find(candidate => candidate.id === chestId);
+    if (!chest || !chest.active || chest.claimed || this.phase === "result" || this.phase === "dying") return false;
+    chest.claimed = true;
+    chest.active = false;
+    const reward = chest.reward;
+    if (reward.kind === "coins") {
+      const amount = reward.amount ?? 0;
+      this.coins += amount;
+      this.emit({ type: "elite_chest_claimed", time: this.elapsed, chestId, reward: "coins", amount });
+    } else if (reward.kind === "upgrade") {
+      const upgrade = reward.upgradeId ? upgradeById(reward.upgradeId) : this.legalUpgradeOptions.find(candidate => candidate.shopTier === this.shopTier);
+      const legal = upgrade && this.legalUpgradeOptions.some(candidate => candidate.id === upgrade.id);
+      if (!upgrade || (!reward.allowTierBypass && !legal) || (!reward.allowTierBypass && (upgrade.shopTier ?? 1) > this.shopTier)) {
+        chest.claimed = false;
+        chest.active = true;
+        return false;
+      }
+      this.choices = [upgrade, ...this.choices.filter(candidate => candidate.id !== upgrade.id)].slice(0, 3);
+      this.emit({ type: "elite_chest_claimed", time: this.elapsed, chestId, reward: "upgrade" });
+    } else {
+      const existing = reward.upgradeId && this.player.upgrades.includes(reward.upgradeId)
+        ? reward.upgradeId
+        : this.player.upgrades.at(-1);
+      const merge = existing ? upgradeById(existing) : undefined;
+      if (!merge) {
+        chest.claimed = false;
+        chest.active = true;
+        return false;
+      }
+      this.applyRefit(this.player, this.refitLayout, merge);
+      this.emit({ type: "elite_chest_claimed", time: this.elapsed, chestId, reward: "merge" });
+    }
+    return true;
+  }
+  claimChest(chestId: number) {
+    return this.claimEliteChest(chestId);
   }
   private explode(
     x: number,
@@ -1456,7 +1703,7 @@ export class World {
     }
     return hits;
   }
-  spawnPickup(kind: PickupKind, x: number, z: number, value?: number, xp?: number) {
+  spawnPickup(kind: PickupKind, x: number, z: number, value?: number, xp?: number, sourceId?: number | string) {
     if (kind !== "coin" && this.pickups.items.filter(
       (item) => item.active && item.kind !== "coin",
     ).length >= HEALTH_SUPPLY.fieldCap) return;
@@ -1470,8 +1717,11 @@ export class World {
         value: value ?? spec.coinValue,
         xp: xp ?? spec.xp,
         life: spec.life,
+        sourceId,
       });
     }
+    if (!item && kind === "coin") this.waveState.pendingRecoveryCoins += value ?? PICKUP.coin.coinValue;
+    return item;
   }
   spawnHealthPickup(kind: "repairSmall" | "repairLarge", supplemental = false) {
     const p = this.player;
@@ -1522,6 +1772,10 @@ export class World {
       if (!c.active) continue;
       c.life -= dt;
       if (c.life <= 0 || distance(c, p) > (c.kind === "coin" ? 70 : HEALTH_SUPPLY.keepDistance)) {
+        if (c.kind === "coin") {
+          this.waveState.pendingRecoveryCoins += c.value;
+          this.waveState.pendingPickupCoins = Math.max(0, this.waveState.pendingPickupCoins - c.value);
+        }
         c.active = false;
         continue;
       }
@@ -1536,8 +1790,8 @@ export class World {
         c.active = false;
         if (c.kind === "coin") {
           this.coins += c.value;
+          this.waveState.pendingPickupCoins = Math.max(0, this.waveState.pendingPickupCoins - c.value);
           this.score += Math.round(c.value * 10 * this.combo);
-          this.awardXp(c.xp);
           this.combo = Math.min(3, this.combo + 0.05);
           this.comboTimer = RULES.comboTimeout;
           this.effect(c.x, c.z, "coin", 0.4, 0.6);
@@ -1551,7 +1805,6 @@ export class World {
           } else {
             const amount = Math.min(missing, this.playerMaxHealth * spec.healRatio);
             this.repairWithAmount(amount);
-            this.awardXp(spec.xp);
             this.healPulse = 0.35;
             this.effect(c.x, c.z, "heal", 0.5, 0.8);
             this.message(`${c.kind === "repairLarge" ? "大修理包" : "小修理包"} · +${Math.round(amount)} 修复量`, 2);
@@ -1559,6 +1812,17 @@ export class World {
           }
         }
       }
+    }
+  }
+  private updateChests(dt: number) {
+    for (const chest of this.chests) {
+      if (!chest.active || chest.claimed) continue;
+      chest.life -= dt;
+      if (chest.life <= 0) {
+        chest.active = false;
+        continue;
+      }
+      if (distance(chest, this.player) <= 2.2) this.claimEliteChest(chest.id);
     }
   }
   awardXp(amount: number) {
@@ -1571,16 +1835,17 @@ export class World {
     }
   }
   openUpgrades() {
-    if (
-      !["battle", "bombing"].includes(this.phase) ||
-      this.upgradesAvailable <= 0
-    )
+    const waveShop = this.shopOpen;
+    if (this.waveEconomyEnabled && !waveShop) return false;
+    if (!waveShop && (!["battle", "bombing"].includes(this.phase) || this.upgradesAvailable <= 0))
       return false;
     const available = this.legalUpgradeOptions;
-    if (available.length < 3) return false;
-    this.upgradeMode = this.phase as "battle" | "bombing";
-    this.phase = "upgrade";
-    this.clock.timeScale = 0;
+    if (!available.length) return false;
+    if (!waveShop) {
+      this.upgradeMode = this.phase as "battle" | "bombing";
+      this.phase = "upgrade";
+      this.clock.timeScale = 0;
+    }
     if (this.choices.length !== 3 || this.choices.some(choice => !available.includes(choice)))
       this.rollUpgradeChoices(available);
     return true;
@@ -1596,6 +1861,12 @@ export class World {
       }))
       .sort((a, b) => a.weight - b.weight);
     this.choices = weighted.slice(0, 3).map((v) => v.u);
+    const locked = this.waveState.lockedUpgradeId && available.find(candidate => candidate.id === this.waveState.lockedUpgradeId);
+    if (locked) this.choices = [locked, ...this.choices.filter(candidate => candidate.id !== locked.id)].slice(0, 3);
+    else if (this.waveState.lockedUpgradeId) this.waveState.lockedUpgradeId = undefined;
+    if (this.choices.length < 3 && available.length) {
+      for (let i = this.choices.length; i < 3; i++) this.choices.push(available[i % available.length]);
+    }
     if (p.frame.geometryProfile === "fokkerDr1" && p.upgrades.length === 0) {
       const wing = weighted.find(({ u }) => u.id === "left_wing_segment" || u.id === "right_wing_segment");
       const starter = available.filter(u => u.id === "quick_feed" || u.id === "radiator");
@@ -1620,6 +1891,7 @@ export class World {
       upgrades: this.player.upgrades,
       parts: this.player.parts,
       weapons: this.player.weapons,
+      shopTier: this.waveEconomyEnabled ? this.shopTier : 4,
     }, this.player.frame.geometryProfile === "fokkerDr1" ? FOKKER_UPGRADES :
       this.player.frame.geometryProfile === "ho229V2" ? HO229_UPGRADES : UPGRADES);
   }
@@ -1677,7 +1949,8 @@ export class World {
     return { preview, layout };
   }
   confirmUpgrade() {
-    if (this.phase !== "upgrade" || this.upgradeInstallation || this.upgradesAvailable <= 0) return false;
+    const wavePurchase = this.shopOpen;
+    if (this.phase !== "upgrade" || this.upgradeInstallation || (!wavePurchase && this.upgradesAvailable <= 0)) return false;
     const upgrade = this.choices.find(choice => choice.id === this.selectedUpgradeId);
     if (!upgrade) return false;
     if (!this.legalUpgradeOptions.includes(upgrade)) {
@@ -1699,9 +1972,17 @@ export class World {
       animation: preview.player.parts.some(part => preview.partIds.includes(part.id) && part.centerline?.segmentRole === "insert")
         ? "extension" : preview.partIds.length ? "mount" : "system",
     };
-    this.coins -= price;
-    this.upgradesAvailable--;
-    Object.assign(this.player, preview.player);
+    const previousCoins = this.coins;
+    const previousUpgrades = [...this.player.upgrades];
+    try {
+      this.coins -= price;
+      if (!wavePurchase) this.upgradesAvailable--;
+      Object.assign(this.player, preview.player);
+    } catch {
+      this.coins = previousCoins;
+      this.player.upgrades = previousUpgrades;
+      return false;
+    }
     this.refitLayout = layout;
     this.clearUpgradeSelection();
     this.choices = [];
@@ -1724,6 +2005,7 @@ export class World {
   }
   returnFromUpgrade() {
     if (this.phase !== "upgrade" || this.upgradeInstallation) return false;
+    if (this.shopOpen) return this.startNextWave();
     this.clearUpgradeSelection();
     this.resumeAfterUpgrade();
     return true;
@@ -1731,8 +2013,38 @@ export class World {
   finishUpgradeInstallation() {
     if (this.phase !== "upgrade" || !this.upgradeInstallation) return false;
     this.upgradeInstallation = undefined;
+    if (this.shopOpen) {
+      this.rollUpgradeChoices(this.legalUpgradeOptions);
+      this.clock.timeScale = 0;
+      return true;
+    }
     this.resumeAfterUpgrade();
     return true;
+  }
+  rerollUpgrades() {
+    if (!this.shopOpen || this.upgradeInstallation) return false;
+    const cost = this.rerollCost;
+    if (this.coins < cost) return false;
+    this.coins -= cost;
+    this.waveState.rerollsThisWave++;
+    this.rollUpgradeChoices(this.legalUpgradeOptions);
+    return true;
+  }
+  rerollShop() {
+    return this.rerollUpgrades();
+  }
+  toggleUpgradeLock(id = this.selectedUpgradeId) {
+    if (!this.shopOpen || !id) return false;
+    if (this.waveState.lockedUpgradeId === id) {
+      this.waveState.lockedUpgradeId = undefined;
+      return true;
+    }
+    if (!this.choices.some(choice => choice.id === id)) return false;
+    this.waveState.lockedUpgradeId = id;
+    return true;
+  }
+  lockUpgrade(id: string) {
+    return this.toggleUpgradeLock(id);
   }
   private clearUpgradeSelection() {
     this.selectedUpgradeId = undefined;
@@ -2023,10 +2335,24 @@ export class World {
       energyEmpty: this.energyEmptyCount,
       coins: this.coins,
     });
+    this.runResultState.outcome = reason;
+    this.runResultState.score = this.score;
+    this.runResultState.coins = this.coins;
+    this.runResultState.eliteChests = this.eliteChestCount;
+    this.runResultState.completedWaves = this.completedWaves;
+    this.runResultState.kills = this.kills;
+    this.runResultState.elapsed = this.elapsed;
+    this.runResultState.configuration = { frameId: this.player.frame.id, upgrades: [...this.player.upgrades] };
+    this.runResultState.settlementId = `${this.seed}:${Math.round(this.elapsed * 60)}:${this.score}:${this.kills}`;
     if (this.phase === "dying") {
       this.detachDestroyedParts(this.player, "player");
       this.emit({ type: "player_destroyed", time: this.elapsed, snapshot: this.impactSnapshot(this.player, this.player.x, this.player.z, "explosive") });
     }
+  }
+  commitSettlement() {
+    if (this.settlementCommitted) return false;
+    this.settlementCommitted = true;
+    return true;
   }
 
   private detachDestroyedParts(entity: Player | Enemy, owner: "player" | "enemy") {
@@ -2053,10 +2379,12 @@ export class World {
     this.pickups.clear();
     this.bombs.length = 0;
     this.fires.length = 0;
+    this.chests.length = 0;
     this.enemies.length = 0;
     for (let i = this.actors.length - 1; i > 0; i--) this.actors.splice(i, 1);
     this.eventQueue.length = 0;
     this.replayControllers.clear();
+    this.rewardedEnemyIds.clear();
   }
   message(text: string, time = 3) {
     this.notice = text;
