@@ -58,6 +58,31 @@ export function legalUpgrades(context: RefitContext, upgrades: readonly Upgrade[
   return upgrades.filter((upgrade) => isUpgradeEligible(context, upgrade));
 }
 
+export interface RefitPresetValidation {
+  valid: boolean;
+  installed: string[];
+  errors: string[];
+}
+
+/** Validate an ordered NPC or replay preset before mutating its runtime instance. */
+export function validateRefitPreset(context: RefitContext, ids: readonly string[]): RefitPresetValidation {
+  const installed: string[] = [];
+  const errors: string[] = [];
+  for (const id of ids) {
+    const upgrade = upgradeById(id);
+    if (!upgrade) {
+      errors.push(`unknown refit ${id}`);
+      continue;
+    }
+    if (!isUpgradeEligible({ ...context, upgrades: installed }, upgrade)) {
+      errors.push(`invalid refit ${id}`);
+      continue;
+    }
+    installed.push(id);
+  }
+  return { valid: errors.length === 0, installed, errors };
+}
+
 export function upgradePreviewStats<T extends Record<string, number>>(
   stats: T,
   upgrade: Upgrade,

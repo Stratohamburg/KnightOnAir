@@ -121,6 +121,7 @@ function airCombatIntent(
     actionCooldown: attack.actionCooldown ?? .25,
     aimTolerance: attack.aimTolerance ?? 10 * RAD,
   };
+  if (tactical.attackBoost > 0) tactical.breakTime = Math.max(tactical.breakTime, 3.6);
   const behavior = profile.behavior;
   const dx = player.x - actor.x;
   const dz = player.z - actor.z;
@@ -171,7 +172,7 @@ function airCombatIntent(
   actor.combatGeometry = geometrySnapshot;
   const intent: ControllerIntent = {
     targetHeading: aimHeading, targetPoint: { x: aimX, z: aimZ }, attackPoint: { x: aimX, z: aimZ },
-    throttle: 1, boost: 0, fire: false, bomb: false, brake: false,
+    throttle: 1, boost: fastPass ? tactical.attackBoost : 0, fire: false, bomb: false, brake: false,
   };
   actor.phaseTime += dt;
   const transition = (state: Enemy["state"]) => {
@@ -194,12 +195,12 @@ function airCombatIntent(
   const threatBearing = angleDelta(bearing + Math.PI, player.heading);
   const threatened = !routeAttack && actor.factionId !== "player" &&
     Math.abs(angleDelta(bearing, actor.heading)) > 1.4 &&
-    player.weapons?.some(weapon => {
+    (player.weapons?.some(weapon => {
       if (weapon.config.category === "area" || !(weapon.config.targetLayers ?? ["air"]).includes("air")) return false;
       if (player.parts && !weaponMountActive(player.parts, weapon)) return false;
-      return distance <= Math.min(19, weapon.config.range) &&
+      return distance <= Math.min(30, weapon.config.range) &&
         Math.abs(angleDelta(threatBearing, weapon.baseAngle)) <= Math.max(.24, weapon.config.arc * RAD / 2);
-    });
+    }) || actor.state === "breaking" && distance <= 24);
   if (threatened && actor.state !== "defending") {
     actor.breakHeading = actor.heading + (Math.abs(lateralOffset) < .8 ? side : -Math.sign(lateralOffset)) * 1.12;
     transition("defending");
@@ -231,11 +232,11 @@ function airCombatIntent(
   const attackLimit = holdingTail ? tactical.tailHoldTime : hunter ? 1.15 : tactical.attackWindow;
   if (actor.state === "attacking" && committed &&
       ((holdingTail ? (actor.lostAttackTime ?? 0) >= .5 : attackLost) || actor.phaseTime >= attackLimit)) {
-    if (!routeAttack) actor.breakHeading = actor.heading + side * tactical.breakOffset;
+    if (!routeAttack) actor.breakHeading = actor.heading + side * (fastPass ? Math.min(.12, tactical.breakOffset) : tactical.breakOffset);
     transition("breaking");
   }
   if (actor.state === "breaking" && actor.phaseTime >= tactical.breakTime &&
-      (routeAttack || distance >= tactical.breakDistance || actor.phaseTime >= tactical.breakTime * 2)) {
+      (routeAttack || distance >= tactical.breakDistance + (fastPass ? 10 : 0) || actor.phaseTime >= tactical.breakTime * 2)) {
     transition("reentering");
   }
   if (actor.state === "reentering" && distance <= tactical.reentryDistance && actor.phaseTime >= .35) {
@@ -253,7 +254,7 @@ function airCombatIntent(
   actor.breakWindow = actor.state === "breaking" ? Math.max(0, tactical.breakTime - actor.phaseTime) : 0;
 
   if (actor.state === "breaking" && !routeAttack) {
-    intent.targetHeading = actor.breakHeading;
+    intent.targetHeading = fastPass ? player.heading : actor.breakHeading;
     intent.boost = fastPass ? tactical.attackBoost : 0;
     if (hunter && distance < tailDistance && closing > 1) intent.brake = true;
     return intent;

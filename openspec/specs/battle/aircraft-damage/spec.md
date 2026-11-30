@@ -78,6 +78,20 @@
 - **WHEN** 爆炸、持续区域或接触伤害只提供一个世界坐标
 - **THEN** 各来源按自身的范围或触发条件对目标结算一次。存在明确部件归因时优先损伤该部件，其他情况按同一等额分配规则处理
 
+### Requirement: Encounter damage policy and shared damage application
+
+机体接触产生的伤害对象、数值和玩家受击保护 MUST 由明确的遭遇或会话规则决定。玩家与空中 NPC 的有效伤害 MUST 经同一套整机生命和部件伤害分配；计分、掉落、连击中断、坠毁结算和任务推进从结算结果触发。
+
+#### Scenario: Contact damage uses the encounter policy
+
+- **WHEN** 两架飞机接触且遭遇启用了接触伤害
+- **THEN** 系统按该规则确定受伤对象和伤害量，并把应结算的伤害交给统一部件伤害流程
+
+#### Scenario: Player protection filters incoming damage
+
+- **WHEN** 处于会话受击保护期的玩家受到该规则保护的伤害
+- **THEN** 伤害在分配给部件前被拦截，保护结束后的有效伤害沿用共享分配规则
+
 ### Requirement: Health consistency
 
 整机当前生命 MUST 等于所有部件剩余生命之和。一次结算 MUST 通过同一分配结果更新部件、整机读数和损伤事件。整机击毁事件在总生命首次归零时发出一次。

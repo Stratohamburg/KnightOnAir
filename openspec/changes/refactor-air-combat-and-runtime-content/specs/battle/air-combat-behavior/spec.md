@@ -4,7 +4,7 @@
 
 ### Requirement: Shared air control model
 
-玩家、空中敌人和需要重放的空中实体 MUST 使用同一个空中运动积分器、同一套 AirMotionState 和同一种 ControllerIntent 输入。AI MUST 只产生目标航向、油门、加力、刹车和开火意图，不得直接写入敌人的位置、速度或航向。
+玩家、空中敌人和需要重放的空中实体 MUST 使用同一个空中运动积分器、同一套 AirMotionState 和同一种 ControllerIntent 飞行输入。玩家输入、AI 和回放各自产生目标航向、油门、加力或刹车意图，飞行积分器统一推进位置、速度和航向。自动武器按独立的挂点规则运行，主动投放武器由控制者提交投放请求。
 
 #### Scenario: Enemy uses player flight control
 
@@ -46,21 +46,26 @@
 - **THEN** 它可凭相对速度进入并短暂保持尾后有效射击窗口，窗口结束后主动脱离
 - **AND** 玩家通过转弯或加力可以破坏当前射击机会
 
-### Requirement: Role-based flight envelopes
+### Requirement: Aircraft flight envelopes and pilot roles
 
-空中敌人的速度、加速度、转向响应、最大 bank、攻击速度和脱离距离 MUST 由角色数据配置。角色差异 MUST 同时体现在运动和攻击阶段，不能只通过生命或伤害数值表达。
+空中敌人的速度范围、加速度、转向响应、最大倾角和加力能力 MUST 来自机型、当前装配与受损状态。飞行员 MUST 在此包线内通过控制意图选择接近航线、攻击速度和脱离动作。普通飞行员和王牌的行为差异体现在切入时机、维持射界、受威胁时规避和失位后重新占位的决策上。
+
+#### Scenario: Standard pilot and ace share an aircraft build
+
+- **WHEN** 普通飞行员和王牌驾驶相同机型、相同装配且机况一致的飞机
+- **THEN** 两者使用相同飞行包线和自动武器规则，交锋差异来自各自选择的航线、油门、加力和维持射界的能力
 
 #### Scenario: Agile slow aircraft
 
-- **WHEN** 侦察机或轻型格斗机进入近距离空战
-- **THEN** 其速度处于中低区间，转向响应和持续转弯能力高于追猎机或截击机
+- **WHEN** 飞行员驾驶适合低速转弯的侦察机或轻型格斗机进入近距离空战
+- **THEN** 飞行员可利用该机型的低速转弯能力争取有利位置
 
 #### Scenario: High-speed boom-and-zoom aircraft
 
 - **WHEN** 截击机或俯冲攻击机进入攻击阶段
-- **THEN** 其攻击速度高于自身巡航速度，转弯半径大于同代轻型格斗机，攻击结束后继续掠过并拉开距离，向玩家暴露可读的反击窗口
+- **THEN** 飞行员通过提高油门或使用该机型具备的加力能力获取攻击速度，攻击结束后继续掠过并拉开距离，向玩家暴露可读的反击窗口
 
 #### Scenario: Slow attack aircraft
 
 - **WHEN** 轰炸机执行横穿或区域攻击
-- **THEN** 其速度和转向保持在低区间，航线优先于追逐玩家当前位置
+- **THEN** 飞行员按当前机型的包线维持任务航线，优先取得路线上的攻击机会

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { lightJet } from "./fixtures/simulationFrames";
+import { upgradePrice } from "../src/data/upgrades";
 import { WAVE_CONFIGS, shopTierForCompletedWave, validateWaveConfigs } from "../src/data/waves";
 import { World } from "../src/simulation/World";
 
@@ -40,6 +41,34 @@ describe("wave-based in-run economy", () => {
     expect(world.startNextWave()).toBe(true);
     expect(world.wave).toBe(2);
     expect(world.phase).toBe("battle");
+  });
+
+  it("previews and buys a wave shop refit with no pending level-up", () => {
+    const world = waveWorld();
+    advance(world, world.waveDuration);
+    expect(world.shopOpen).toBe(true);
+    expect(world.upgradesAvailable).toBe(0);
+    const offer = world.choices[0];
+    const price = upgradePrice(offer);
+
+    world.coins = price - 1;
+    expect(world.selectUpgrade(offer.id)).toBe(true);
+    expect(world.selectedUpgradeId).toBe(offer.id);
+    expect(world.upgradePreview?.player.upgrades).toContain(offer.id);
+    expect(world.confirmUpgrade()).toBe(false);
+    expect(world.coins).toBe(price - 1);
+    expect(world.player.upgrades).toEqual([]);
+
+    world.coins = price;
+    expect(world.confirmUpgrade()).toBe(true);
+    expect(world.confirmUpgrade()).toBe(false);
+    expect(world.coins).toBe(0);
+    expect(world.upgradesAvailable).toBe(0);
+    expect(world.player.upgrades).toEqual([offer.id]);
+    expect(world.finishUpgradeInstallation()).toBe(true);
+    expect(world.shopOpen).toBe(true);
+    expect(world.startNextWave()).toBe(true);
+    expect(world.wave).toBe(2);
   });
 
   it("pays one destruction reward and one elite chest even after repeated damage", () => {

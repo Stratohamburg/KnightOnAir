@@ -42,12 +42,17 @@ HUD MUST 通过雷达、边缘指示、攻击状态和开火告警表达屏幕�
 #### Scenario: Enemy attack state
 
 - **WHEN** 空中敌人进入 attacking 或 breaking
-- **THEN** HUD 显示与状态匹配的威胁提示，状态结束后清除或更新该提示
+- **THEN** HUD 显示与状态匹配的威胁提示，状态结束后清除或更新该提示。实际开火由挂点武器事件确认
 
 #### Scenario: Enemy fire event
 
-- **WHEN** 世界产生敌人开火、地面攻击或导弹锁定预警事件
+- **WHEN** 世界产生敌人开火或地面攻击事件
 - **THEN** HUD 显示短促的战斗告警
+
+#### Scenario: Incoming lock warning before launch
+
+- **WHEN** 敌方挂点开始对玩家积累锁定
+- **THEN** HUD 在发射前根据锁定状态显示预警。预警随失锁或发射更新，武器持续按挂点锁定和冷却规则推进
 
 ### Requirement: Combat event consumption
 

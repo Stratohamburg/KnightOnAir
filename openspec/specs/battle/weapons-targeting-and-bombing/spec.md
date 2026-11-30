@@ -2,7 +2,7 @@
 
 ## Purpose
 
-定义数据驱动武器从局部挂点、目标选择、锁定、开火、投射物运动、整机命中到持续视觉反馈的完整行为，并覆盖轰炸模式的稳定、包线、冷却和地面落点。
+定义玩家与空中 NPC 共用的挂点武器执行，从目标捕获、锁定、开火、投射物运动和命中结算到持续反馈，并约定投放武器的释放和落点规则。
 
 ## Requirements
 
@@ -27,7 +27,7 @@
 
 ### Requirement: Mount-aware weapon behavior
 
-武器 MUST 从有效挂点发射，并受挂点部件状态、目标层、射程、扇形和冷却约束。挂点失效不得影响其他有效挂点。
+玩家与空中 NPC 的自动武器 MUST 使用同一固定步挂点执行流程。每个有效挂点按阵营、目标层、射程、当前射界、装配后的射速、部件状态和自身冷却独立工作。需要锁定的武器还须完成锁定。飞行员可以提出优先目标，目标仍须通过每个挂点的合法性检查。自动武器的发射条件不得包含控制者类型、AI 攻击阶段、额外开火指令、整机冷却或告警计时。
 
 #### Scenario: Disabled mount
 
@@ -39,20 +39,33 @@
 - **WHEN** 武器目标层不包含当前目标层
 - **THEN** 武器不会对该目标产生命中或锁定
 
-#### Scenario: Player automatic fire follows each mount's firing arc
+#### Scenario: Automatic fire follows each mount's firing arc
 
-- **WHEN** 存活敌人进入某个有效挂点的射程和射击扇形，且属于武器允许的目标层
-- **THEN** 该挂点在冷却就绪时开火，其他挂点独立判断各自的开火条件
-- **WHEN** 挂点的射界内无合格敌人
-- **THEN** 该挂点停止发射新弹体
+- **WHEN** 合格敌对目标进入某个有效挂点的射程和射界
+- **THEN** 挂点在冷却和锁定等条件就绪后自动开火，持续满足条件时按装配后的射速继续发射，射界内失去合格目标时停止发射新弹体
+
+#### Scenario: Same automatic weapon on player and NPC aircraft
+
+- **GIVEN** 两架飞机的机型、装配、挂点初始状态、部件状态和相对目标轨迹一致
+- **WHEN** 在固定步下分别由玩家和 NPC 控制，即使 NPC 的战术阶段或告警状态发生变化
+- **THEN** 对应挂点在相同的固定步发射，装上同一射速改装时产生相同的发射间隔变化
+
+### Requirement: Turret traverse and firing arc
+
+玩家与空中 NPC 的自动炮塔 MUST 在挂点的回转范围 `turretArc` 内，按配置的 `turnRate` 从当前炮位方向逐步转向目标。开火时从炮塔的实际世界姿态和其炮口射界 `arc` 判断发射条件，炮塔模型和枪口使用同一炮位状态。
+
+#### Scenario: Turret tracks an off-boresight target
+
+- **WHEN** 目标位于固定炮口的当前射界外、炮塔可回转的范围内
+- **THEN** 炮塔按配置的速率转入射界，在满足发射条件后自动开火。若目标超出回转范围，该炮塔无法转过去开火
 
 ### Requirement: Player aim assistance
 
-玩家武器 MUST 在开火时从自身射界内选择最接近挂点朝向的合格敌人，并根据其移动预估短时提前量。投射物 MUST 从当前姿态下的枪口位置发射，初始方向限制在该挂点的射击扇形内。玩家航向遵循飞行控制规则，武器瞄准 MUST NOT 将目标传给玩家飞行控制。
+玩家武器 MUST 从自身射界内选择最接近挂点朝向的合格敌对目标。玩家与空中 NPC 的自动武器 MUST 使用同一套挂点瞄准规则预估短时提前量，从当前姿态下的枪口位置发射，并将初始方向限制在该挂点的射击扇形内。目标预测可供 NPC 选择飞行路线，玩家航向由飞行输入决定。
 
 #### Scenario: Aim within the mount's firing arc
 
-- **WHEN** 玩家武器对横穿射界的敌机开火
+- **WHEN** 自动武器对横穿射界的敌机开火
 - **THEN** 弹体初始方向向预测位置偏转；如果提前量或散射使发射方向超出射击扇形，发射方向限制在扇形边界
 
 #### Scenario: Weapon aim does not steer the aircraft
@@ -62,7 +75,7 @@
 
 ### Requirement: Locking and guided fire
 
-敌方锁定武器 MUST 按目标角度、距离和锁定时间积累锁定，并在失去条件时按规则衰减。敌方锁定武器完成锁定后 MUST 记录目标和发射时的预测方向。玩家辅助瞄准只作用于初始发射方向，MUST NOT 积累锁定或向弹体赋予制导目标。
+玩家与空中 NPC 的锁定武器 MUST 按有效挂点、目标层、射界和距离积累每个挂点的锁定进度，并在失去条件时按武器配置衰减。完成锁定且冷却就绪后发射，弹体记录合法目标身份和发射时的预测方向。制导按弹体的目标身份和武器配置运行。普通辅助瞄准只调整初始发射方向。
 
 #### Scenario: Lost lock decay
 
@@ -73,6 +86,16 @@
 
 - **WHEN** 锁定武器完成合法锁定并开火
 - **THEN** 投射物记录目标并在生命周期内按制导规则追踪
+
+#### Scenario: Maintain player steering while aiming a guided weapon
+
+- **WHEN** 玩家用飞行输入使目标进入制导武器的射界
+- **THEN** 武器自动积累锁定并在满足条件时发射，机体航向仍按玩家飞行输入推进
+
+#### Scenario: Hostile lock develops before launch
+
+- **WHEN** 敌方挂点开始对玩家积累锁定
+- **THEN** 模拟在积累期间提供锁定预警。失去射界时进度按配置衰减，进度不足时该武器不发射
 
 ### Requirement: Swept aircraft collision
 
@@ -92,6 +115,21 @@
 
 - **WHEN** 弹体在命中步结束时已经越过飞机
 - **THEN** 命中事件和爆点位于扫掠接触点
+
+### Requirement: Shared projectile and area damage resolution
+
+玩家与空中 NPC 发射的同种弹药 MUST 经同一套弹道和命中结算流程。命中后按弹药配置和目标状态处理装甲与穿甲、穿透次数、弹射、爆炸、燃烧、减速和破甲。直接命中、爆炸和持续伤害区域 MUST 使用来源阵营与配置的目标层筛选对象，并将有效伤害交给共享机体伤害规则。
+
+#### Scenario: The same projectile has the same contact behavior for both factions
+
+- **GIVEN** 双方使用相同穿透、弹射或状态效果配置的弹药，目标的几何、机况和适用伤害规则一致
+- **WHEN** 两边的投射物以相同条件命中各自合法目标
+- **THEN** 直接伤害、后续穿透或弹射、状态效果及其持续时间一致
+
+#### Scenario: Area damage follows its source faction and target layers
+
+- **WHEN** 任一方的弹药爆炸或形成持续伤害区域，范围内有多个层级和阵营的单位
+- **THEN** 按同一来源阵营判定、目标层、半径、伤害和持续时间规则处理。只有符合条件的敌对目标承受效果
 
 ### Requirement: Weapon fire feedback
 
@@ -151,7 +189,7 @@
 
 ### Requirement: Bombing envelope
 
-系统 MUST 仅在轰炸模式下、机体拥有有效炸弹挂载、稳定度达标、冷却结束且瞄准点位于前向包线内时允许投弹。
+玩家指令和 NPC 决策分别提供主动投放请求。空中飞机的投放 MUST 校验已装配的有效挂点、武器允许的目标层、投放包线和装填冷却。玩家投弹还按轰炸模式执行稳定度门槛和前向准心规则。
 
 #### Scenario: Invalid bomb aim
 
@@ -163,12 +201,17 @@
 - **WHEN** 玩家进入轰炸模式并达到稳定门槛、目标位于有效包线且冷却结束
 - **THEN** 系统生成具有固定落点的炸弹并开始冷却
 
+#### Scenario: NPC payload request uses an installed mount
+
+- **WHEN** 战役或 NPC 决策要求飞机投放炸弹或鱼雷
+- **THEN** 只有装配中的有效挂点及其武器满足投放条件时才释放，投放记录保留挂点、来源阵营和落点或初始轨迹
+
 ### Requirement: Terrain-aware bomb result
 
-炸弹 MUST 飞向投放时确定的世界坐标，落点表现使用最终地表高度。范围伤害按该炸弹允许的目标层判定。
+双方投放同种武器后，MUST 使用同一套下落或行进、落点、范围伤害和持续火区规则。炸弹飞向投放时确定的世界坐标并按实际地表高度结算。适用的水面武器按其弹药与目标层规则推进和命中。
 
 #### Scenario: Fixed landing point
 
-- **WHEN** 玩家投放炸弹后继续移动飞机
+- **WHEN** 任一方投放炸弹后继续移动飞机
 - **THEN** 炸弹仍然落向投放时锁定的地面位置
 

@@ -7,9 +7,10 @@ import { ERA_ENEMIES } from "./eraEnemies";
 import { referenceJetById } from "./referenceJetParts";
 import { ERAS } from "./eras";
 import { WEAPONS } from "./weapons";
-import { upgradeConfigDiagnostics } from "./upgrades";
+import { upgradeConfigDiagnostics, upgradeById } from "./upgrades";
+import { isUpgradeEligible } from "../simulation/RefitRules";
 import { RAD } from "../services/Random";
-import type { PartRole, Slot, ControllerIntent } from "../simulation/types";
+import type { PartRole, Slot, ControllerIntent, Part } from "../simulation/types";
 import type { Point3 } from "../content/3d/anchors";
 import { aircraftGeometryProfile } from "../content/3d/airframeShape";
 import { defaultTopology, mountForPart, type AircraftTopology, type CenterlineMount } from "../simulation/CenterlineLayout";
@@ -39,7 +40,7 @@ export type AirframeMotionConfig = {
 };
 export type MotionConfig = AirframeMotionConfig | { model: "ground" | "water"; mass: number; length: number; radius: number; maxSpeed: number; acceleration: number; turnRate: number; routeKinds: ("road" | "rail" | "water")[] };
 export interface MountRecipe { id: string; partId: string; weaponId: string; count: number; arc: number; baseAngle: number; targetLayers: Layer[]; offset?: Point3; barrelSpacing?: number; overrides?: Partial<Record<string, number>>; centerline?: CenterlineMount; }
-export interface CombatantConfig { id: string; name?: string; era: EraId; layer: Layer; tags: string[]; frame: MotionConfig; parts: CombatPartRecipe[]; mounts: MountRecipe[]; topology?: AircraftTopology; capabilities: { bombing: boolean; lock: boolean; boost: boolean; routeKinds: ("road" | "rail" | "water")[] }; visual: { modelKey: string; eraSkin: EraId; color: string; accent: string; liveryId?: string; scale: number }; combat: { collisionRadius: number; weaponDamage: number; fireInterval: number }; }
+export interface CombatantConfig { id: string; name?: string; era: EraId; layer: Layer; tags: string[]; frame: MotionConfig; parts: CombatPartRecipe[]; mounts: MountRecipe[]; topology?: AircraftTopology; capabilities: { bombing: boolean; lock: boolean; boost: boolean; routeKinds: ("road" | "rail" | "water")[] }; visual: { modelKey: string; eraSkin: EraId; color: string; accent: string; liveryId?: string; scale: number }; combat: { collisionRadius: number; weaponDamage: number; fireInterval: number }; sourceAircraftId?: string; }
 export interface AirAttackProfile {
   attackWindow: number;
   attackAngle: number;
@@ -57,7 +58,7 @@ export interface AirAttackProfile {
   aimTolerance?: number;
 }
 export interface EliteChestReward { kind: "coins" | "upgrade" | "merge"; amount?: number; upgradeId?: string; allowTierBypass?: boolean; }
-export interface NpcProfile { id: string; kind?: string; elite?: boolean; reinforcement?: string; spread?: number; radial?: boolean; combatantId: string; airAttack?: AirAttackProfile; behavior: { kind: BehaviorKind; targetPolicy: "player" | "route" | "intercept" | "escort" | "groundTarget" | "none"; preferredRange: [number, number]; engageRadius: number; disengageRange: number; leadTime: number; breakChance: number; patrolRoute?: string; escortAnchorTag?: string }; spawn: { phases: ("intro" | "skirmish" | "pressure" | "mixed")[]; weight: number; maxAlive: number; slotCost: number; formation?: "line" | "v" | "orbit" | "escort" | "crossing" }; rewards: { xp: number; coins: number; score: number; drops?: string[]; chest?: EliteChestReward }; }
+export interface NpcProfile { id: string; kind?: string; elite?: boolean; reinforcement?: string; spread?: number; radial?: boolean; combatantId: string; /** Formal aircraft model used to resolve the combatant configuration. */ aircraftId?: string; /** Ordered, validated upgrades installed on this instance at spawn. */ refitIds?: readonly string[]; airAttack?: AirAttackProfile; behavior: { kind: BehaviorKind; targetPolicy: "player" | "route" | "intercept" | "escort" | "groundTarget" | "none"; preferredRange: [number, number]; engageRadius: number; disengageRange: number; leadTime: number; breakChance: number; patrolRoute?: string; escortAnchorTag?: string }; spawn: { phases: ("intro" | "skirmish" | "pressure" | "mixed")[]; weight: number; maxAlive: number; slotCost: number; formation?: "line" | "v" | "orbit" | "escort" | "crossing" }; rewards: { xp: number; coins: number; score: number; drops?: string[]; chest?: EliteChestReward }; }
 export interface ConfigDiagnostic { id: string; errors: string[]; }
 
 const fighterSheetFor = (frame: Airframe) =>
@@ -279,7 +280,7 @@ export function playerCombatant(frame: Airframe): CombatantConfig {
   return {
     id: frame.id, name: frame.name, era: eraOf(frame), layer: "air", tags: [frame.role],
     frame: { model: "air", mass: frame.mass, length: frame.length, wingspan: frame.wingspan, wingArea: frame.wingArea, maxSpeed: frame.maxSpeed, cruiseSpeed: frame.cruiseSpeed, acceleration: frame.acceleration, turnRate: frame.turnRate, energyMax: frame.energyMax, energyDrain: frame.energyDrain, energyRecover: frame.energyRecover, liftCenterY: frame.liftCenterY, liftCenterZ: frame.liftCenterZ },
-    parts, mounts: mountsFor(frame, parts), topology: defaultTopology(frame), capabilities: { bombing: Boolean(frame.bomb), lock: frame.missile, boost: true, routeKinds: [] }, visual: { modelKey: frame.id, eraSkin: eraOf(frame), color: frame.color, accent: frame.accent, liveryId: frame.liveryId, scale: 1 }, combat: { collisionRadius: frame.footprint, weaponDamage: 0, fireInterval: 2 },
+    parts, mounts: mountsFor(frame, parts), topology: defaultTopology(frame), capabilities: { bombing: Boolean(frame.bomb), lock: frame.missile, boost: true, routeKinds: [] }, visual: { modelKey: frame.id, eraSkin: eraOf(frame), color: frame.color, accent: frame.accent, liveryId: frame.liveryId, scale: 1 }, combat: { collisionRadius: frame.footprint, weaponDamage: 0, fireInterval: 2 }, sourceAircraftId: frame.id,
   };
 }
 
@@ -441,12 +442,14 @@ for (const [era, kind, name, template, behavior, availableFrom, health, speed, t
     capabilities: { ...base.capabilities, boost: base.layer === "air" && airAttackFor(behavior).attackBoost > 0 },
     mounts: weapon ? mounts : [],
     visual: { ...base.visual, modelKey: balloon ? BALLOON_TARGET_MODEL_ID : modelId ?? kind, eraSkin: era },
+    sourceAircraftId: modelId,
     combat: { ...base.combat, collisionRadius: aircraft?.combat.collisionRadius ?? (reference ? reference.frame.length * .14 : balloon ? 1.1 : base.combat.collisionRadius),
       weaponDamage: damage, fireInterval: behavior === "chase" ? 1.15 : base.combat.fireInterval },
   };
   NPC_PROFILES[id] = {
-    ...original, id, kind, elite, radial: false, combatantId: id,
+    ...original, id, kind, elite, radial: false, combatantId: id, aircraftId: modelId,
     airAttack: base.layer === "air" ? airAttackFor(behavior) : undefined,
+    refitIds: original.refitIds,
     reinforcement: kind === "radar_truck" || (kind === "scout" && era !== "pioneer") ? "hunter" : undefined,
     behavior: {
       ...original.behavior, kind: behavior,
@@ -538,6 +541,40 @@ export function validateNpcProfile(profile: NpcProfile, combatants: ReadonlyMap<
     (combatants as ReadonlyMap<string, CombatantConfig>).get(profile.combatantId) :
     (combatants as Record<string, CombatantConfig>)[profile.combatantId];
   if (!config) errors.push(`unknown combatant ${profile.combatantId}`);
+  if (config && profile.aircraftId && config.sourceAircraftId !== profile.aircraftId)
+    errors.push(`aircraft source mismatch ${profile.aircraftId}`);
+  if (config && profile.refitIds?.length) {
+    const upgrades: string[] = [];
+    const parts = config.parts.map((part) => ({
+      ...part,
+      maxHealth: part.health,
+      weight: part.weight ?? 0,
+      addedMass: 0,
+      radius: part.radius ?? .5,
+      destroyed: false,
+      state: "intact" as const,
+    })) as unknown as Part[];
+    const weapons = config.mounts.map((mount) => ({
+      config: { ...(WEAPONS[mount.weaponId] ?? WEAPONS.light_cannon), count: mount.count, arc: mount.arc },
+      anchorId: mount.id, partId: mount.partId, offset: mount.offset ?? { x: 0, y: 0, z: 0 },
+      barrelSpacing: mount.barrelSpacing ?? .46, cooldown: 0, targetId: 0, lockProgress: 0, lockLost: false,
+      heading: mount.baseAngle, baseAngle: mount.baseAngle, centerline: mount.centerline,
+    }));
+    for (const id of profile.refitIds) {
+      const upgrade = upgradeById(id);
+      if (!upgrade) {
+        errors.push(`unknown refit ${id} for ${profile.combatantId}`);
+        continue;
+      }
+      const context = { frame: combatAircraftFrame(config.visual.modelKey) ?? AIRFRAMES.find(frame => frame.id === config.id)!, era: config.era,
+        upgrades, parts, weapons };
+      if (!context.frame || !isUpgradeEligible(context, upgrade)) {
+        errors.push(`invalid refit ${id} for ${profile.combatantId}`);
+        continue;
+      }
+      upgrades.push(id);
+    }
+  }
   if (!Number.isInteger(profile.spawn.maxAlive) || profile.spawn.maxAlive < 1 ||
       !Number.isInteger(profile.spawn.slotCost) || profile.spawn.slotCost < 1 ||
       !Number.isFinite(profile.spawn.weight) || profile.spawn.weight < 0) errors.push("invalid spawn budget");
@@ -552,8 +589,12 @@ export function validateNpcProfile(profile: NpcProfile, combatants: ReadonlyMap<
   if (profile.behavior.kind === "escort" && !profile.behavior.escortAnchorTag) errors.push("escort behavior needs escortAnchorTag");
   if (config?.frame.model === "air") {
     const trainingTarget = profile.kind === "recon_balloon" && config.visual.modelKey === BALLOON_TARGET_MODEL_ID && !config.mounts.length;
-    if (!trainingTarget && !modelMatchesEra(config.visual.modelKey, config.era))
+    if (!trainingTarget && (!config.visual.modelKey || !modelMatchesEra(config.visual.modelKey, config.era)))
       errors.push("missing era-appropriate prototype aircraft model");
+    if (!config.parts.length || !config.parts.some(part => part.role === "body"))
+      errors.push("air combatant needs a complete part configuration");
+    if (config.mounts.some(mount => !WEAPONS[mount.weaponId]))
+      errors.push("air combatant has an unresolved weapon mount");
     const { kind, engageRadius, leadTime, preferredRange } = profile.behavior;
     if (!["chase", "patrol", "intercept", "escort", "crossing", "strafe", "dive", "standoff", "static", "flee"].includes(kind) ||
         [engageRadius, leadTime, ...preferredRange].some((value) => !Number.isFinite(value) || value <= 0) ||

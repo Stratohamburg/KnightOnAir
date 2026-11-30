@@ -151,8 +151,14 @@ export interface RuntimeWeapon {
   barrelSpacing: number;
   cooldown: number;
   targetId: number;
+  targetEntityId?: number | string;
   lockProgress: number;
   lockLost: boolean;
+  /** Time remaining for the short, pre-launch threat cue. */
+  warning?: number;
+  warningTargetId?: number;
+  warningTargetEntityId?: number | string;
+  warningProgress?: number;
   heading: number;
   baseAngle: number;
   centerline?: CenterlineMount;
@@ -193,6 +199,9 @@ export interface Enemy extends AirMotionState {
   combatGeometry?: AirCombatGeometry;
   factionId?: string;
   controllerId?: string;
+  /** Per-instance motion after an ordered refit preset has been applied. */
+  runtimeFrame?: import("../data/combatants").MotionConfig;
+  refitIds?: string[];
   parts: Part[];
   weapons: RuntimeWeapon[];
   damage: ControlDamage;
@@ -342,7 +351,7 @@ export type WorldEvent =
   | { type: "player_destroyed"; time: number; snapshot: CombatSnapshot }
   | { type: "enemy_fire"; time: number; enemyId: number; heading: number; aimX: number; aimZ: number; count: number; threat: number }
   | { type: "ground_attack"; time: number; enemyId: number; heading: number; aimX: number; aimZ: number; count: number; threat: number }
-  | { type: "missile_lock_warning"; time: number; enemyId: number; heading: number; aimX: number; aimZ: number; count: number; threat: number }
+  | { type: "missile_lock_warning"; time: number; enemyId: number; heading: number; aimX: number; aimZ: number; count: number; threat: number; lockProgress?: number }
   | { type: "enemy_hit"; time: number; enemyId: number; amount: number; part?: string; snapshot: CombatSnapshot }
   | { type: "enemy_destroyed"; time: number; enemyId: number; kind: string; score: number; coins: number; combo: number; snapshot: CombatSnapshot }
   | { type: "gold_dropped"; time: number; sourceId: number | string; amount: number; position: Point3; fragments: number }
@@ -412,6 +421,8 @@ export interface Bomb {
   startZ: number;
   age: number;
   weapon: WeaponConfig;
+  owner: "player" | "enemy";
+  sourceId: number | string;
 }
 export interface FireZone {
   x: number;
@@ -419,4 +430,5 @@ export interface FireZone {
   radius: number;
   life: number;
   dps: number;
+  owner?: "player" | "enemy";
 }

@@ -20,7 +20,7 @@
 
 #### Scenario: Era enemy pool
 - **WHEN** 自由巡航或战役世界进入指定时代
-- **THEN** 相应敌人池、运动 profile 和基础颜色来自该时代配置
+- **THEN** 相应敌人池和基础颜色来自该时代配置，池内作战飞机按各自的机型和装配引用解析性能
 - **AND** 自由巡航任务标签来自时代主题，战役任务标签来自所选关卡
 
 #### Scenario: Multiple missions share an era

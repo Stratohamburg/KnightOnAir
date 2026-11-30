@@ -31,7 +31,7 @@
 
 ### Requirement: Configured air-combat behavior
 
-空中敌人 profile MUST 定义共享飞行模型所需的速度、加速度、转向响应、攻击速度、攻击窗口、脱离距离、重新切入距离、目标提前量和受损逃逸阈值。导演 MUST 根据 profile 选择追击、拦截、护航、俯冲、横穿或 standoff 行为。
+空中敌人 profile MUST 定义攻击窗口、脱离距离、重新切入距离、目标提前量和受损逃逸阈值等飞行员决策参数。导演 MUST 按已解析的机型和装配能力选择适合追击、拦截、护航、俯冲、横穿或区域攻击的角色和入口。
 
 #### Scenario: Air enemy attack cycle
 
@@ -61,7 +61,7 @@
 
 ### Requirement: Shared flight simulation
 
-导演和 NPC 控制器 MUST 只产生空中控制意图。空中敌人的位置、速度、滚转和航向 MUST 由与玩家相同的飞行积分器推进，导演不得通过每帧重写速度上限绕过飞行模型。
+空中单位的任务航点和 AI 决策 MUST 转成飞行控制意图。空中敌人的位置、速度、滚转和航向 MUST 由与玩家相同的飞行积分器推进，速度上限由机型、当前装配和机况解析。
 
 #### Scenario: Enemy uses throttle control
 
@@ -70,12 +70,12 @@
 
 ### Requirement: Director and pilot boundary
 
-导演 MUST 只负责空中单位的刷新时机、角色、编组、入口位置和预算。单位生成后，NPC 飞行员 MUST 根据自身角色和实时相对几何持续产生控制意图，导演不得替代每个固定步的追击、射击、脱离或重新切入决策。
+导演和战役遭遇 MUST 通过机型 ID、可选的已登记装配或改装预设引用，以及飞行员 profile 指定出场单位，并负责刷新时机、编组、入口位置和预算。单位生成后，NPC 飞行员 MUST 根据自身角色和实时相对几何持续控制接近、占位、规避、脱离和重新切入。任务可以提供优先目标，该目标仍须满足统一的武器规则。
 
 #### Scenario: Spawned aircraft owns its behavior
 
 - **WHEN** 导演完成一架空中单位的安全生成
-- **THEN** 该单位由自身飞行员策略决定目标点、速度、加力和开火意图，直到离场或被击毁
+- **THEN** 该单位使用所选机型和装配作为初始构型，由自身飞行员策略决定目标点、油门和加力。自动武器按各自挂点条件工作
 
 #### Scenario: Director does not overwrite a maneuver
 

@@ -14,7 +14,7 @@
 #### Scenario: Pilot keeps an attack commitment
 
 - **WHEN** 敌人进入有效攻击几何并开始攻击动作
-- **THEN** 飞行员在动作承诺时间内保持目标点、速度策略和开火决策，除非目标失去、关键部件损坏或逃逸条件满足
+- **THEN** 飞行员在动作承诺时间内保持航线目标点和速度策略，除非目标失去、关键部件损坏或逃逸条件满足。各挂点实时按当前射界工作
 
 #### Scenario: Pilot reacts to player maneuver
 
@@ -52,26 +52,26 @@
 - **THEN** 追猎机进入 breaking，沿横向脱离航向拉开距离，不在同一帧重新指向玩家当前位置
 - **AND** 追猎机达到脱离距离后从预测位置重新切入
 
-### Requirement: Role-based flight envelopes
+### Requirement: Aircraft flight envelopes and pilot roles
 
-空中敌人的速度、加速度、转向响应、最大 bank、攻击速度和脱离距离 MUST 由角色数据配置。普通追猎机 MUST 具备建立尾后关系所需的接近速度和转向响应，截击机和俯冲攻击机 MUST 保留高速攻击后超越目标的差异。
+空中敌人的速度范围、加速度、转向响应、最大倾角和加力能力 MUST 来自机型、当前装配与受损状态。飞行员 MUST 在此包线内通过控制意图选择接近航线、攻击速度和脱离动作。普通飞行员和王牌的行为差异体现在切入时机、维持射界、受威胁时规避和失位后重新占位的决策上。
+
+#### Scenario: Standard pilot and ace share an aircraft build
+
+- **WHEN** 普通飞行员和王牌驾驶相同机型、相同装配且机况一致的飞机
+- **THEN** 两者使用相同飞行包线和自动武器规则，交锋差异来自各自选择的航线、油门、加力和维持射界的能力
 
 #### Scenario: Agile slow aircraft
 
-- **WHEN** 侦察机或轻型格斗机进入近距离空战
-- **THEN** 其速度处于中低区间，转向响应和持续转弯能力高于追猎机或截击机
-
-#### Scenario: Tail hunter envelope
-
-- **WHEN** 普通追猎机进入尾后保持阶段
-- **THEN** 它能够在玩家常用巡航速度附近匹配速度，并在玩家未持续规避时保持尾后距离
+- **WHEN** 飞行员驾驶适合低速转弯的侦察机或轻型格斗机进入近距离空战
+- **THEN** 飞行员可利用该机型的低速转弯能力争取有利位置
 
 #### Scenario: High-speed boom-and-zoom aircraft
 
 - **WHEN** 截击机或俯冲攻击机进入攻击阶段
-- **THEN** 其攻击速度高于自身巡航速度，转弯半径大于普通追猎机，攻击结束后继续掠过并拉开距离
+- **THEN** 飞行员通过提高油门或使用该机型具备的加力能力获取攻击速度，攻击结束后继续掠过并拉开距离，向玩家暴露可读的反击窗口
 
 #### Scenario: Slow attack aircraft
 
 - **WHEN** 轰炸机执行横穿或区域攻击
-- **THEN** 其速度和转向保持在低区间，航线优先于追逐玩家当前位置
+- **THEN** 飞行员按当前机型的包线维持任务航线，优先取得路线上的攻击机会
