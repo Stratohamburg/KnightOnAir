@@ -100,6 +100,7 @@
 
 - **WHEN** 发动机或机翼持续损伤
 - **THEN** 每个活跃破洞从自己的局部锚点发烟或喷火。同一部件的多股烟火可以并存，滚转、维修和脱落后仍对应各自洞口
+- **AND** 当多个部件同时重伤时，各真实洞口分别持续生成深灰至黑色烟源，烟带由这些烟源自然形成。可燃部件同时保持可读的火焰根部
 
 ### Requirement: Aircraft propulsion and flight effects
 
@@ -131,7 +132,7 @@ World 和其他模拟模块 MUST 通过公开事件或纯数据特效请求描�
 
 #### Scenario: Part detached
 
-- **WHEN** 模拟确认可脱落部件进入 destroyed
+- **WHEN** 模拟确认整机毁坏并允许可脱落部件离体
 - **THEN** 事件包含部件锚点、命中方向和继承速度，特效系统创建独立碎屑实例
 
 #### Scenario: Multiple simulation steps per frame

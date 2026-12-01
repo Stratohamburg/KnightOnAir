@@ -36,7 +36,7 @@ export function selectDamageSite(source: DamageEmitter, partId: string | undefin
   const damaged = shot.damagedParts ?? [];
   const attributed = damaged.some(d => d.id === partId) && model.effectSites.surfaces.some(s => s.partId === partId);
   const allowed = new Set(attributed ? [partId] : damaged.filter(d =>
-    source.parts.some(part => part.id === d.id && !part.destroyed)).map(d => d.id));
+    source.parts.some(part => part.id === d.id && !part.detached && !(part.destroyed && part.health > 0))).map(d => d.id));
   if (!allowed.size) return;
   model.group.updateWorldMatrix(true,true);
   const pose = shot.actorPose ?? source.pose;
@@ -156,7 +156,7 @@ export class SurfaceDamage {
         h.worldNormal.copy(h.normal).applyQuaternion(rotation);
       } else {
         const mesh = source && this.mesh(source,h);
-        if (!part || part.destroyed || !mesh || part.health >= part.maxHealth) return false;
+        if (!part || part.detached || (part.destroyed && part.health > 0) || !mesh || part.health >= part.maxHealth) return false;
         const restored = h.siteId !== undefined ? 0 : repairs.get(part) ?? Math.max(0,part.health - h.lastHealth);
         const reduce = Math.min(restored,h.damage);
         repairs.set(part,restored-reduce);
@@ -168,7 +168,7 @@ export class SurfaceDamage {
       }
       const localPlayer = typeof h.actor === "string" && !h.fragment;
       const severity = Math.min(1,h.damage / Math.max(1,h.maxHealth * .4));
-      const size = .18 + .23 * severity;
+      const size = .2 + .3 * severity;
       const root = h.worldPoint.clone().addScaledVector(h.worldNormal,.012);
       const orientation = new Quaternion().setFromUnitVectors(zAxis,h.worldNormal);
       (localPlayer ? this.playerMarks : this.marks).spawn({...style,position:root,orientation,color:"#171511",size});
@@ -183,18 +183,19 @@ export class SurfaceDamage {
         flame.spawn({...style,position:root,orientation,size:size*.55,color:"#ffda75"});
       }
       if (emitting && dt > 0 && time >= h.next) {
-        h.next = time + (burning ? .075 : .27 - .1*severity) * (low ? 1.45 : 1);
+        h.next = time + (burning ? .065 : .22 - .07*severity) * (low ? 1.35 : 1);
         const velocity = aft.clone().multiplyScalar(burning ? 1.5 : .5);
         velocity.y += .5;
         const smokeRoot = burning ? root.clone().addScaledVector(aft,size*1.15) : root;
+        const damageSmoke = severity >= .72 ? "#252522" : severity >= .38 ? "#3d3e3a" : "#555851";
         smoke.spawn({...style, priority: 3, position:smokeRoot,
-          color:h.fragment ? "#a1aaa5" : burning ? "#302e2b" : "#68736f",
-          size:size*(burning ? 2.05 : 1.05),velocity,life:low ? .8 : burning ? 1.55 : 1.35});
+          color:h.fragment ? "#7d8580" : burning ? "#1b1b19" : damageSmoke,
+          size:size*(burning ? 2.35 : 1.3),velocity,life:low ? .9 : burning ? 2.05 : 1.65});
         if (burning && !low) {
           smoke.spawn({...style, priority: 3,
             position: smokeRoot.clone().addScaledVector(aft,size*.7),
             velocity: {x: velocity.x * .78, y: velocity.y + .45, z: velocity.z * .78},
-            color: "#5a5650", size: size * 1.55, life: 1.85});
+            color: "#34332f", size: size * 1.75, life: 2.35});
         }
         if (!h.fragment && !burning && severity > .7) debris.spawn({...style,position:root,velocity,
           size:.09,color:"#847868",life:.5});

@@ -6,6 +6,8 @@ export interface PartRecipe {
   kind: string;
   slot: Slot;
   health: number;
+  vital?: boolean;
+  vitalBonus?: number;
   x?: number;
   z?: number;
   weight?: number;
@@ -446,7 +448,7 @@ export const UPGRADES: Upgrade[] = [
     preview: "tail",
     add: { maxSpeed: 1.5 },
     multiply: { acceleration: 1.28, energyDrain: 1.2 },
-    parts: [{ kind: "engine", slot: "tail", health: 22 }],
+    parts: [{ kind: "engine", slot: "tail", health: 22, vital: true, vitalBonus: .5 }],
   },
   {
     id: "twin_tail",

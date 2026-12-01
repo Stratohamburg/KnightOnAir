@@ -117,13 +117,15 @@ export function hitEntity(entity: Target, projectile: SweptProjectile, altitude?
     let parentId = part.parentId;
     while (parentId) {
       const parent = entity.parts.find((candidate) => candidate.id === parentId);
-      if (!parent || parent.destroyed || parent.state === "destroyed") return false;
+      if (!parent || parent.detached || (parent.destroyed && parent.health > 0)) return false;
       parentId = parent.parentId;
     }
     return true;
   };
   for (const part of entity.parts) {
-    if (part.destroyed || part.state === "destroyed" || !supported(part)) continue;
+    // A destroyed assembly stays attached, so it keeps the original hit
+    // silhouette until the aircraft itself is destroyed.
+    if (part.detached || (part.destroyed && part.health > 0) || !supported(part)) continue;
     const projectedX = part.x * rollCos - (part.y ?? 0) * rollSin;
     const zones = part.hitCircles ?? [{ x: part.x, z: part.z, r: part.radius }];
     let contact = Infinity;

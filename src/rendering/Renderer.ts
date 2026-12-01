@@ -10,7 +10,7 @@ import { lineExtension } from "../simulation/CenterlineLayout";
 import { surfaceHeight } from "../simulation/Terrain";
 import type { Player, Enemy, WorldEvent } from "../simulation/types";
 import { ProceduralAircraft, type ReferenceAircraft } from "../content/3d/AircraftFactory";
-import { CombatEffects } from "../content/fx/CombatEffects";
+import { CombatEffects, type DamageEmitter } from "../content/fx/CombatEffects";
 import { WeatherRain } from "../content/fx/WeatherRain";
 import { ContentCatalog } from "../content/3d/ContentCatalog";
 import { createBombs, createProjectileBatches, createSurfaceActor, type SceneActor } from "../content/3d/SceneObjects";
@@ -26,13 +26,14 @@ import { Cloudscape, type CloudRenderMode } from "./Cloudscape";
 import { cloudSun } from "./CloudscapeLayout";
 import { landscapeLightUniforms, sortieLighting } from "./SortieLighting";
 import { cloudDiagnostics, environmentFixture, environmentState } from "./RenderDiagnostics";
-import { frameBattleCamera, UpgradeCamera } from "./BattleCamera";
+import { frameBattleCamera, UpgradeCamera, FlightCameraMotion } from "./BattleCamera";
 import { UpgradeAircraft, UpgradePartMotion, upgradeAircraftBounds, upgradeInstallSeconds } from "./UpgradeAircraft";
 import { updateVegetationWind, vegetationWindUniforms } from "./VegetationWind";
 import { VegetationField } from "./VegetationField";
 import { ShowroomBackdrop } from "../content/3d/ShowroomBackdrop";
 
 export class Renderer {
+  readonly flightCameraMotion = new FlightCameraMotion();
   readonly renderer: THREE.WebGLRenderer;
   readonly scene = new THREE.Scene();
   readonly overlayScene = new THREE.Scene();
@@ -561,6 +562,7 @@ export class Renderer {
       const shake = impact > 0 && impact < .24
         ? Math.sin(impact * 83) * (1 - impact / .24) * (lowRefitEffects ? .06 : .24) : 0;
       this.upgradeCamera.update(this.camera, x, z, dt, this.upgradeBounds, shake);
+      if (world) this.flightCameraMotion.update(this.camera, world, sceneDt, options.events ?? []);
     }
     const fixture = import.meta.env.DEV ? environmentFixture.get(this) : undefined;
     if (fixture?.camera && fixture.lookAt) {
@@ -651,16 +653,35 @@ export class Renderer {
     );
     if (world && !display) {
       this.updateBattle(world, sceneDt, cloudWrap);
+      const sources: DamageEmitter[] = [world.player, ...world.enemies].map(actor => {
+        const model = typeof actor.id === "number" ? this.enemies.get(actor.id) : this.aircraft;
+        return { id: actor.id, pose: world.actorPose(actor), parts: actor.parts,
+          model: model instanceof ProceduralAircraft ? model : undefined };
+      });
+      // An enemy can be removed from the simulation in the same fixed step as
+      // its final hit. Keep its model available for that frame's surface and
+      // detachment effects, then release it after the event queue is consumed.
+      for (const event of options.events ?? []) {
+        const id = event.type === "enemy_hit" || event.type === "enemy_destroyed" || event.type === "part_disabled" || event.type === "part_detached"
+          ? event.type === "enemy_hit" || event.type === "enemy_destroyed" ? event.enemyId : event.entityId
+          : undefined;
+        if (typeof id !== "number" || sources.some(source => source.id === id)) continue;
+        const model = this.enemies.get(id);
+        if (model instanceof ProceduralAircraft && "layer" in model.actor)
+          sources.push({ id, pose: world.actorPose(model.actor), parts: model.actor.parts, model });
+      }
       this.effects.update(
         sceneDt, this.camera, this.quality, world.projectiles.items, world.wind, options.events,
-        [world.player, ...world.enemies].map(actor => {
-          const model = typeof actor.id === "number" ? this.enemies.get(actor.id) : this.aircraft;
-          return { id: actor.id, pose: world.actorPose(actor), parts: actor.parts,
-            model: model instanceof ProceduralAircraft ? model : undefined };
-        }),
+        sources,
         world.fires.map((zone) => ({ zone, y: world.surfaceHeight(zone.x, zone.z) + .2 })),
         { refitDt: upgrading ? dt : sceneDt, reducedRefit: lowRefitEffects },
       );
+      const livingIds = new Set(world.enemies.map(enemy => enemy.id));
+      for (const [id, actor] of this.enemies) {
+        if (livingIds.has(id)) continue;
+        actor.dispose();
+        this.enemies.delete(id);
+      }
     } else if (display) {
       this.hideBattle(false);
       this.effects.update(
@@ -748,8 +769,9 @@ export class Renderer {
     const living = new Set(world.enemies.map((e) => e.id));
     for (const [id, actor] of this.enemies) {
       if (living.has(id)) continue;
-      actor.dispose();
-      this.enemies.delete(id);
+      // Keep the model for the current render so destruction and detachment
+      // events can still project their final damage sites onto its surfaces.
+      actor.group.visible = false;
     }
     for (const e of world.enemies) {
       const actor = this.enemies.get(e.id) ?? this.createEnemy(e);

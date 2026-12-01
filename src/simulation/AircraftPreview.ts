@@ -127,6 +127,7 @@ export class AircraftPreview {
       heading: pose.heading, bank: pose.bank, velocity: anchor.velocity, damageType: "kinetic" };
     part.health = 0;
     part.destroyed = true;
+    part.detached = true;
     part.state = "destroyed";
     for (const [id, site] of this.damageSites) if (site.partId === partId) this.damageSites.delete(id);
     this.syncDamage();

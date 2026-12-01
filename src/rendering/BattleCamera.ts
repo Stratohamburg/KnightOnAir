@@ -1,6 +1,91 @@
 import { Box3, Vector3, type PerspectiveCamera } from "three";
 import { RULES } from "../data/config";
 import { clamp, damp, RAD } from "../services/Random";
+import type { World } from "../simulation/World";
+import type { WorldEvent } from "../simulation/types";
+import { weaponEffectId } from "../content/fx/profiles";
+
+/** Apply local offsets only after the normal cruise/bombing pose has been rebuilt. */
+export class FlightCameraMotion {
+  fovScale = 1;
+  fovEnabled = true;
+  maxPositionOffset = .9;
+  maxRotationOffset = .16;
+  maxFovOffset = 4;
+  private impact = 0;
+  private recoil = 0;
+  private kickX = 0;
+  private kickY = 0;
+  private roll = 0;
+  private windX = 0;
+  private windY = 0;
+
+  update(camera: PerspectiveCamera, world: World, dt: number, events: readonly WorldEvent[]) {
+    if (world.phase !== "battle" && world.phase !== "bombing") {
+      this.impact = this.recoil = this.roll = this.windX = this.windY = 0;
+      return;
+    }
+    this.impact *= Math.exp(-dt * 14);
+    this.recoil *= Math.exp(-dt * 27);
+    for (const e of events) {
+      if (e.type === "player_hit") {
+        const strength = clamp(.09 + 3 * e.amount / world.player.maxHealth);
+        this.impact = Math.max(this.impact, strength);
+      }
+      if (e.type === "weapon_fired" && e.owner === "player") {
+        const strength = weaponEffectId(e.snapshot.weaponId, e.snapshot.damageType) === "machineGun" ? .22 : .6;
+        if (strength >= this.recoil) {
+          this.kickX = e.snapshot.direction.x;
+          this.kickY = e.snapshot.direction.z;
+          this.recoil = strength;
+        }
+      }
+    }
+    const p = world.player;
+    const wind = world.wind.sample(p.x, p.z);
+    const t = world.elapsed;
+    const gust = Math.min(1, Math.abs(world.wind.gust) + .16);
+    this.windX = damp(this.windX, clamp(wind.x, -1, 1) * gust * Math.sin(t * 1.4), 3, dt);
+    this.windY = damp(this.windY, clamp(wind.z, -1, 1) * gust * Math.cos(t * 1.1), 3, dt);
+    this.roll = damp(this.roll, p.bank, 5, dt);
+    const background = 1 - .8 * this.impact;
+    const kick = this.recoil * background;
+    const translation = {
+      x: .2 * this.roll + background * .18 * this.windX + .24 * kick * this.kickX,
+      y: background * .13 * this.windY - .22 * kick * this.kickY + .24 * this.impact,
+      z: .35 * kick + .65 * this.impact,
+    };
+    const translationLength = Math.hypot(translation.x, translation.y, translation.z);
+    if (translationLength > this.maxPositionOffset) {
+      const scale = this.maxPositionOffset / translationLength;
+      translation.x *= scale;
+      translation.y *= scale;
+      translation.z *= scale;
+    }
+    camera.translateX(translation.x);
+    camera.translateY(translation.y);
+    camera.translateZ(translation.z);
+    const rotation = {
+      x: .027 * kick + .034 * this.impact,
+      y: .012 * background * this.windX,
+      z: .062 * this.roll + .016 * background * this.windY,
+    };
+    const rotationLength = Math.hypot(rotation.x, rotation.y, rotation.z);
+    if (rotationLength > this.maxRotationOffset) {
+      const scale = this.maxRotationOffset / rotationLength;
+      rotation.x *= scale;
+      rotation.y *= scale;
+      rotation.z *= scale;
+    }
+    camera.rotateX(rotation.x);
+    camera.rotateY(rotation.y);
+    camera.rotateZ(rotation.z);
+    if (this.fovEnabled && this.fovScale !== 0)
+      camera.fov += clamp(this.fovScale * (1.6 * this.impact + .25 * kick), -this.maxFovOffset, this.maxFovOffset);
+    camera.updateProjectionMatrix();
+    camera.updateMatrixWorld();
+  }
+}
 
 export function frameBattleCamera(
   camera: PerspectiveCamera,

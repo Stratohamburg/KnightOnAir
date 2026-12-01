@@ -19,7 +19,7 @@ import { validateAircraftLivery } from "./aircraftLiveries";
 export type { EraId } from "./aircrafts";
 export type Layer = "air" | "ground" | "water";
 export type BehaviorKind = "chase" | "patrol" | "intercept" | "escort" | "crossing" | "strafe" | "dive" | "standoff" | "convoy" | "static" | "flee";
-export interface CombatPartRecipe { outletOffset?: Point3; id: string; parentId?: string; role: PartRole; slot: Slot; side: -1 | 0 | 1; health: number; damageTransfer: number; detachable: boolean; kind?: string; x?: number; y?: number; z?: number; radius?: number; weight?: number; lift?: number; thrust?: number; centerline?: CenterlineMount; engineInstallation?: "tractor" | "pusher"; silhouette?: Point3[][]; layeredWing?: boolean; }
+export interface CombatPartRecipe { outletOffset?: Point3; id: string; parentId?: string; role: PartRole; slot: Slot; side: -1 | 0 | 1; health: number; damageTransfer: number; detachable: boolean; vital?: boolean; vitalBonus?: number; kind?: string; x?: number; y?: number; z?: number; radius?: number; weight?: number; lift?: number; thrust?: number; centerline?: CenterlineMount; engineInstallation?: "tractor" | "pusher"; silhouette?: Point3[][]; layeredWing?: boolean; }
 export type AirframeMotionConfig = {
   model: "air";
   mass: number;
@@ -176,7 +176,7 @@ const partsFor = (frame: Airframe): CombatPartRecipe[] => {
       const engine = hoEngines[i];
       const x = hoX(engine.column), mount = hoEngineMount(engine);
       const side = i === 0 ? -1 : 1;
-      parts.push({ id: `engine_${i}`, role: "engine", parentId: "center_body",
+      parts.push({ id: `engine_${i}`, role: "engine", vital: true, vitalBonus: .5, parentId: "center_body",
         slot: side < 0 ? "leftWing" : "rightWing", side, x, ...mount,
         centerline: { lineId: "fuselage", station: mount.z, layer: "engine", offset: { x, y: mount.y, z: 0 } },
         health: frame.health * .05, damageTransfer: .35, detachable: false, thrust: 1 });
@@ -194,7 +194,7 @@ const partsFor = (frame: Airframe): CombatPartRecipe[] => {
     const modelAnchor: CenterlineMount | undefined = installed || fighter
       ? { lineId: "fuselage", layer: "engine", station: z, offset: { x, y, z: 0 }, axis: layout?.pusher ? "pusher" : "tractor" }
       : undefined;
-    parts.push({ id: `engine_${i}`, role: "engine", slot, side, x, y, z, health: frame.health * .1 / Math.max(1, frame.engines),
+    parts.push({ id: `engine_${i}`, role: "engine", vital: true, vitalBonus: .5, slot, side, x, y, z, health: frame.health * .1 / Math.max(1, frame.engines),
       parentId: modelAnchor ? "center_body" : undefined, centerline: modelAnchor,
       damageTransfer: .35, detachable: false, thrust: 1, engineInstallation: layout?.pusher ? "pusher" : "tractor" });
   }
@@ -309,10 +309,10 @@ for (const [id, enemy] of Object.entries(ENEMIES)) {
       { id: "right_wing", role: "wing", slot: "rightWing", side: 1, health: enemy.health * .17, damageTransfer: .5, detachable: false, lift: .85, x: enemy.radius * .8, z: 0, radius: enemy.radius * .65 },
       { id: "left_wing_tip", role: "wing", slot: "leftWing", side: -1, health: enemy.health * .03, damageTransfer: .5, detachable: true, lift: .15 },
       { id: "right_wing_tip", role: "wing", slot: "rightWing", side: 1, health: enemy.health * .03, damageTransfer: .5, detachable: true, lift: .15 },
-      { id: "engine", role: "engine", slot: "tail", side: 0, health: enemy.health * .05, damageTransfer: .35, detachable: false, thrust: 1, x: 0, z: -enemy.radius * .5, radius: enemy.radius * .45 },
+      { id: "engine", role: "engine", vital: true, vitalBonus: .5, slot: "tail", side: 0, health: enemy.health * .05, damageTransfer: .35, detachable: false, thrust: 1, x: 0, z: -enemy.radius * .5, radius: enemy.radius * .45 },
     ] : [
       { id: "center_body", role: "body", slot: "center", side: 0, health: enemy.health * .55, damageTransfer: 1, detachable: false, x: 0, z: 0, radius: enemy.radius * .75 },
-      { id: "mobility", role: "engine", slot: "center", side: 0, health: enemy.health * .25, damageTransfer: .35, detachable: false, thrust: 1, x: 0, z: -enemy.radius * .45, radius: enemy.radius * .5 },
+      { id: "mobility", role: "engine", vital: true, vitalBonus: .5, slot: "center", side: 0, health: enemy.health * .25, damageTransfer: .35, detachable: false, thrust: 1, x: 0, z: -enemy.radius * .45, radius: enemy.radius * .5 },
       { id: "weapon", role: "gun", slot: "top", side: 0, health: enemy.health * .2, damageTransfer: 1, detachable: false, x: 0, z: enemy.radius * .25, radius: enemy.radius * .45 },
     ],
     mounts: enemy.damage > 0 ? [{ id: "primary", partId: air ? "center_body" : "weapon", weaponId: "light_cannon", count: id === "elite" ? 12 : id === "aa_truck" ? 5 : 1, arc: 24, baseAngle: 0, targetLayers: ["air"], overrides: { damage: enemy.damage, speed: id === "missile_truck" ? 10 : 12, range: 45, homing: id === "missile_truck" ? 35 : 0, homingLife: id === "missile_truck" ? 4 : 0 } }] : [],

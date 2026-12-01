@@ -130,11 +130,13 @@ const repairPriority: Record<string, number> = {
 };
 
 export function totalPartHealth(parts: readonly Part[]) {
-  return parts.reduce((sum, part) => sum + (part.destroyed ? 0 : Math.max(0, part.health)), 0);
+  // `destroyed` is the damage state of an attached assembly. Only a part that
+  // has physically detached leaves the airframe health budget.
+  return parts.reduce((sum, part) => sum + (part.detached ? 0 : Math.max(0, part.health)), 0);
 }
 
 export function totalPartMaxHealth(parts: readonly Part[]) {
-  return parts.reduce((sum, part) => sum + (part.destroyed ? 0 : part.maxHealth), 0);
+  return parts.reduce((sum, part) => sum + (part.detached ? 0 : part.maxHealth), 0);
 }
 
 /** Repairs damaged parts in a deterministic structural priority order. */

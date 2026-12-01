@@ -2,7 +2,7 @@ import { weaponEffectId } from "../content/fx/profiles";
 import type { WorldEvent } from "../simulation/types";
 import { WEAPONS } from "../data/weapons";
 
-type Sound = "click" | "coin" | "hit" | "bomb" | "upgrade" | "lock" | "alert" | "kill" | "part" | "heal" | "boost" |
+type Sound = "vital" | "critical" | "click" | "coin" | "hit" | "bomb" | "upgrade" | "lock" | "alert" | "kill" | "part" | "heal" | "boost" |
   "machineGun" | "cannon" | "rocket" | "missile" | "impact" | "explosiveImpact";
 
 export class GameAudio {
@@ -29,11 +29,18 @@ export class GameAudio {
         const sound = event.type === "player_hit" ? "hit" :
           event.snapshot.damageType === "explosive" ? "explosiveImpact" : "impact";
         cue(sound, event.time, .13);
+        if (event.snapshot.aircraftHit?.vital) cue("vital", event.time, .09);
+        if (event.snapshot.aircraftHit?.critical) cue("critical", event.time, .09);
       } else if (event.type === "upgrade_installed") {
         this.play("upgrade", false);
         if (this.vibration) globalThis.navigator?.vibrate?.(event.animation === "extension" ? 28 : 16);
       } else if (event.type === "enemy_destroyed") cue("kill", event.time);
-      else if (event.type === "part_disabled") cue("part", event.time);
+      else if (event.type === "part_disabled") {
+        const fatal = events.some(e => e.time === event.time && (
+          (e.type === "enemy_destroyed" && e.enemyId === event.entityId) ||
+          (e.type === "player_destroyed" && event.owner === "player")));
+        if (!fatal) cue("part", event.time);
+      }
       else if (event.type === "pickup") cue(event.kind === "coin" ? "coin" : "heal", event.time);
       else if (event.type === "gold_dropped" || event.type === "coins_recovered" || event.type === "elite_chest_claimed") cue("coin", event.time, .08);
       else if (event.type === "wave_completed" || event.type === "shop_tier_unlocked") cue("upgrade", event.time, .2);
@@ -55,7 +62,7 @@ export class GameAudio {
       !this.enabled ||
       !this.context ||
       this.context.state !== "running" ||
-      this.voices > 8
+      this.voices >= (kind === "alert" || kind === "hit" || kind === "kill" ? 10 : 7)
     )
       return;
     const ctx = this.context,
@@ -63,6 +70,8 @@ export class GameAudio {
       gain = ctx.createGain(),
       t = ctx.currentTime;
     const tones = {
+      vital: [1140, 590, .078],
+      critical: [600, 1250, .13],
       click: [480, 320, 0.055],
       coin: [880, 1480, 0.09],
       hit: [150, 45, 0.15],

@@ -18,6 +18,8 @@ export interface PartRecipe {
   radius?: number;
   health?: number;
   healthShare?: number;
+  vital?: boolean;
+  vitalBonus?: number;
   lift?: number;
   thrust?: number;
   weaponIds?: string[];
@@ -66,6 +68,9 @@ export function partFromRecipe(
     health,
     maxHealth: health,
     destroyed: false,
+    detached: false,
+    vital: recipe.vital ?? false,
+    vitalBonus: recipe.vitalBonus ?? 0,
     disabled: false,
     state: "intact",
     lift: recipe.lift ?? (role === "wing" ? 1 : 0),

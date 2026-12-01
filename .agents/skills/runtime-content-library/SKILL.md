@@ -7,6 +7,8 @@ description: Apply KnightOnAir's runtime content library rules when creating or 
 
 Use this skill for any new or refactored dynamic content in KnightOnAir, including aircraft visuals, weapons, projectiles, muzzle effects, impact effects, smoke, debris, terrain-facing markers, HUD elements, radar contacts, labels, overlays, and reusable icons.
 
+Follow the existing design contract before tuning visual intensity. Trace a missing effect through its source event, configured part, local anchor, material, pool and lifetime, then restore the prescribed behavior. Do not introduce extra particles, repeated emitters, longer lifetimes or additional effect layers only to amplify a symptom. New visual output requires a corresponding documented damage state, event, anchor or lifecycle rule.
+
 Read the governing spec before changing code.
 
 - Read openspec/specs/rendering/runtime-content-library/spec.md.

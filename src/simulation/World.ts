@@ -1559,10 +1559,9 @@ export class World {
     if (entity.health <= 0) return;
     if (owner === "player" && this.player.invulnerable > 0) return;
     const weapon = entity.layer === "air" && snapshot.weaponId ? WEAPONS[snapshot.weaponId] : undefined;
-    const vital = Boolean(weapon && snapshot.contact && part && !part.disabled && !part.destroyed &&
-      (part.role ?? part.kind) === "engine");
+    const vital = Boolean(weapon && snapshot.contact && part && part.vital && !part.disabled && !part.destroyed && !part.detached);
     const critical = Boolean(weapon?.criticalChance && this.criticalRandom.next() < weapon.criticalChance);
-    const bonus = (vital ? 0.5 : 0) + (critical ? weapon?.criticalBonus ?? 0 : 0);
+    const bonus = (vital ? part?.vitalBonus ?? 0 : 0) + (critical ? weapon?.criticalBonus ?? 0 : 0);
     const damage = amount * (entity.armorBreak > 0 ? 1.25 : 1) * (1 + bonus);
     const { appliedDamage, damagedParts, transitions, destroyed } = applyPartDamage(entity, part, damage);
     if (!appliedDamage) return;
@@ -1571,10 +1570,13 @@ export class World {
       surface: entity.layer === "air" && (era === "pioneer" || era === "ww1") ? "fabric" : "metal",
       damagedParts,
       aircraftHit: entity.layer === "air" ? {
-        maxHealth: entity.maxHealth, vital, critical,
+      targetId: entity.id, amount: appliedDamage, maxHealth: entity.maxHealth, vital, critical,
         disabled: transitions.filter(({ state }) => state === "disabled" || state === "destroyed")
-          .map(({ part }) => ({ x: part.x, z: part.z })),
+          .map(({ part }) => ({ id: part.id, x: part.x, z: part.z })),
       } : undefined };
+    if (snapshot.aircraftHit) {
+      snapshot.aircraftHit.disabledPartIds = snapshot.aircraftHit.disabled.map(({ id }) => id).filter((id): id is string => !!id);
+    }
     for (const { part, state } of transitions) {
       if (state !== "disabled" && state !== "destroyed") continue;
       const anchor = localToWorld(this.actorPose(entity), partAnchor(part));
@@ -1586,11 +1588,6 @@ export class World {
         entityId: entity === this.player ? "player" : (entity as Enemy).id,
         partId: part.id,
         label: part.slot === "leftWing" ? "左翼" : part.slot === "rightWing" ? "右翼" : part.kind,
-        snapshot: localSnapshot,
-      });
-      if (state === "destroyed") this.emit({
-        type: "part_detached", time: this.elapsed, owner, entityId: entity.id, partId: part.id, partKind: part.kind,
-        color: combatantById(entity.configId ?? "")?.visual.color ?? "#899589",
         snapshot: localSnapshot,
       });
     }
@@ -2438,10 +2435,11 @@ export class World {
   private detachDestroyedParts(entity: Player | Enemy, owner: "player" | "enemy") {
     const pose = this.actorPose(entity);
     for (const part of entity.parts) {
-      if (!part.visual?.detachable || part.destroyed) continue;
+      if (!part.visual?.detachable || part.detached) continue;
       part.destroyed = true;
       part.state = "destroyed";
       part.disabled = true;
+      part.detached = true;
       const anchor = localToWorld(pose, partAnchor(part));
       this.emit({
         type: "part_detached", time: this.elapsed, owner,

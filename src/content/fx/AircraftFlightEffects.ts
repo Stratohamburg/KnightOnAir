@@ -77,7 +77,7 @@ export class AircraftFlightEffects {
       if (!enabled(site)) continue;
       if (["muzzle","casing","ordnanceRelease"].includes(site.kind)) continue;
       const part = actor.parts.find(p => p.id === site.partId);
-      if (!part || part.destroyed || ("health" in actor && actor.health <= 0)) continue;
+      if (!part || part.detached || (part.destroyed && part.health > 0) || ("health" in actor && actor.health <= 0)) continue;
       let visible = true;
       for (let node = site.node.parent; node; node = node.parent) visible &&= node.visible;
       if (!visible || !site.node.visible) continue;

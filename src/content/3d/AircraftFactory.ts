@@ -326,7 +326,9 @@ export class ProceduralAircraft {
       const root = this.parts.get(part.id);
       if (!root) continue;
       const parent = part.parentId ? p.parts.find((candidate) => candidate.id === part.parentId) : undefined;
-      root.visible = !part.destroyed && (!parent || (!parent.destroyed && parent.health > 0));
+      const detached = part.detached || (part.destroyed && part.health > 0);
+      const parentDetached = parent && (parent.detached || (parent.destroyed && parent.health > 0));
+      root.visible = !detached && !parentDetached;
       const mat = this.materials.get(part.id)!;
       mat.uniforms.time.value = time;
       mat.uniforms.damage.value = 1 - part.health / part.maxHealth;

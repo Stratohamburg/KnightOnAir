@@ -169,7 +169,7 @@ export class CloudWake {
     this.wings.fill(undefined);
     this.wingExtent.fill(0);
     for (const site of aircraft.effectSites.sources) {
-      if (site.kind !== "wingTip" || !parts.some(part => part.id === site.partId && !part.destroyed)) continue;
+      if (site.kind !== "wingTip" || !parts.some(part => part.id === site.partId && !part.detached && !(part.destroyed && part.health > 0))) continue;
       this.point.fromArray(site.position).applyMatrix4(site.node.matrixWorld);
       const lateral = (this.point.x - center.x) * rightX + (this.point.z - center.z) * rightZ;
       const side = Number(lateral > 0);
@@ -186,7 +186,7 @@ export class CloudWake {
         this.modelPoint.fromArray(site.position).applyMatrix4(site.node.matrixWorld);
       } else {
         // Hulls without a generated tip still use a configured wing part.
-        const wing = parts.find(part => part.role === "wing" && part.x * sign > 0 && !part.destroyed);
+        const wing = parts.find(part => part.role === "wing" && part.x * sign > 0 && !part.detached && !(part.destroyed && part.health > 0));
         if (!wing) continue;
         this.modelPoint.set(wing.x, wing.y ?? 0, wing.z).applyMatrix4(aircraft.group.matrixWorld);
       }

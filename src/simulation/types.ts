@@ -30,6 +30,12 @@ export interface Part {
   health: number;
   maxHealth: number;
   destroyed: boolean;
+  /** The assembly has physically left the airframe. Damage state remains in `destroyed` while attached. */
+  detached?: boolean;
+  /** A direct hit on this assembly can receive the configured vital-hit bonus. */
+  vital?: boolean;
+  /** Additional damage multiplier applied to the base hit when `vital` is true. */
+  vitalBonus?: number;
   weight: number;
   addedMass: number;
   role?: PartRole;
@@ -323,10 +329,13 @@ export type PickupKind = "coin" | "repairSmall" | "repairLarge";
 export type DamageType = "kinetic" | "explosive" | "fire" | "contact";
 export interface CombatSnapshot {
   aircraftHit?: {
+    targetId?: number | string;
+    amount?: number;
     maxHealth: number;
     vital: boolean;
     critical: boolean;
-    disabled: { x: number; z: number }[];
+    disabled: { id?: string; x: number; z: number }[];
+    disabledPartIds?: string[];
   };
   effectId?: string;
   damageSiteId?: number;

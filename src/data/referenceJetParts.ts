@@ -51,7 +51,7 @@ function meteorParts(): CombatPartRecipe[] {
       { id: wing, role: "wing", side, slot, x: side * 76 * meteorUnit, y: 0, z: meteorZ(117), parentId: "center_body",
         health: 12, lift: 1, damageTransfer: .5, detachable: true,
         silhouette: [...surface(meteorInboardWing, side), ...surface(meteorOutboardWing, side)] },
-      { id: engine, role: "engine", side, slot, x: side * engineX * meteorUnit, y: 0, z: meteorZ(front), parentId: wing,
+      { id: engine, role: "engine", vital: true, vitalBonus: .5, side, slot, x: side * engineX * meteorUnit, y: 0, z: meteorZ(front), parentId: wing,
         health: 8, thrust: 1, damageTransfer: .35, detachable: true,
         outletOffset: { x: side * (outletX - engineX) * meteorUnit, y: outletY * meteorUnit, z: meteorZ(outlet) - meteorZ(front) },
         silhouette: shell(meteorNacelle.map(([station, x, y, width]) => ({
@@ -74,7 +74,7 @@ function vampireParts(): CombatPartRecipe[] {
   const parts: CombatPartRecipe[] = [
     { id: "center_body", role: "body", slot: "center", side: 0, health: 46, damageTransfer: 1, detachable: false,
       silhouette: podShape(fb5Pod.filter(([station]) => station <= 97), 0) },
-    { id: "engine_0", role: "engine", slot: "center", side: 0, parentId: "center_body", y: 0, z: fb5Z(97),
+    { id: "engine_0", role: "engine", vital: true, vitalBonus: .5, slot: "center", side: 0, parentId: "center_body", y: 0, z: fb5Z(97),
       health: 14, thrust: 1, damageTransfer: .35, detachable: true,
       outletOffset: { x: 0, y: (high + low) * .5 * fb5Unit, z: fb5Z(outlet) - fb5Z(97) },
       silhouette: podShape(fb5Pod.filter(([station]) => station >= 97), 0) },

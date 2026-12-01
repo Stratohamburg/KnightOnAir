@@ -192,9 +192,9 @@ export class CombatEffects {
     const smokeCount = quality === "low" || muzzle ? 1 : explosive ? 3 : 2;
     for (let i = 0; i < smokeCount; i++) {
       smokeBatch.spawn({ ...defaultParticle, position, size: size * (.52 + i * .22),
-        color: water ? "#c8eced" : dust ? "#ac9879" : explosive ? "#5e493d" : "#73736a", life: profile.smoke + (destroyed ? 1.7 : explosive ? .65 : .25) + i * .1,
+        color: water ? "#c8eced" : dust ? "#ac9879" : destroyed ? (i % 2 ? "#35342f" : "#1f201d") : explosive ? "#5e493d" : "#73736a", life: profile.smoke + (destroyed ? 2.5 : explosive ? .65 : .25) + i * .14,
         velocity: { x: direction.x * (muzzle ? 1.1 : .25), y: .52 + i * .2, z: direction.z * (muzzle ? 1.1 : .25) },
-        hold: muzzle ? 0 : .24 + i * .025, priority: destroyed ? 3 : muzzle ? 1 : 2,
+        hold: muzzle ? 0 : destroyed ? .18 + i * .035 : .24 + i * .025, priority: destroyed ? 4 : muzzle ? 1 : 2,
       });
     }
     if (muzzle) return;
@@ -282,8 +282,8 @@ export class CombatEffects {
     for (const wreck of this.wrecks) {
       if (dt <= 0 || this.elapsed < wreck.next) continue;
       wreck.next = this.elapsed + .15;
-      this.smoke.spawn({...defaultParticle,position:wreck.particle.position,velocity:still,size:.44,
-        color:"#9faaa9",life:.8});
+      this.smoke.spawn({...defaultParticle,position:wreck.particle.position,velocity:still,size:.62,
+        color: wreck.particle.age < .8 ? "#252522" : "#41423d",life:1.15});
     }
     if (fires.length > 0 && this.elapsed >= this.nextFire && dt > 0) {
       this.nextFire = this.elapsed + (quality === "low" ? .26 : .15);
