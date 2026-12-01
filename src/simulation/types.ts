@@ -105,6 +105,9 @@ export interface Player extends AirMotionState {
   damageTransfer: number;
   hitFlash: number;
   invulnerable: number;
+  burn: number;
+  slow: number;
+  armorBreak: number;
   stats: Stats;
   parts: Part[];
   weapons: RuntimeWeapon[];
@@ -201,6 +204,7 @@ export interface Enemy extends AirMotionState {
   controllerId?: string;
   /** Per-instance motion after an ordered refit preset has been applied. */
   runtimeFrame?: import("../data/combatants").MotionConfig;
+  buildStats?: Stats;
   refitIds?: string[];
   parts: Part[];
   weapons: RuntimeWeapon[];
@@ -247,14 +251,14 @@ export interface Projectile {
   life: number;
   age: number;
   damage: number;
-  targetId: number;
+  targetId: number | string;
   pierce: number;
   bounce: number;
   explosion: number;
   homing: number;
   homingLife: number;
   escort: boolean;
-  hitIds: number[];
+  hitIds: (number | string)[];
   burn: number;
   slow: number;
   armorBreak: number;
@@ -318,6 +322,12 @@ export interface CombatEntity {
 export type PickupKind = "coin" | "repairSmall" | "repairLarge";
 export type DamageType = "kinetic" | "explosive" | "fire" | "contact";
 export interface CombatSnapshot {
+  aircraftHit?: {
+    maxHealth: number;
+    vital: boolean;
+    critical: boolean;
+    disabled: { x: number; z: number }[];
+  };
   effectId?: string;
   damageSiteId?: number;
   actorPose?: import("../content/3d/anchors").ActorPose;
@@ -431,4 +441,5 @@ export interface FireZone {
   life: number;
   dps: number;
   owner?: "player" | "enemy";
+  targetLayers?: WeaponConfig["targetLayers"];
 }

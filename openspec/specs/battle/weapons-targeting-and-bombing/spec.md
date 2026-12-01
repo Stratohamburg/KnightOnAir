@@ -50,6 +50,11 @@
 - **WHEN** 在固定步下分别由玩家和 NPC 控制，即使 NPC 的战术阶段或告警状态发生变化
 - **THEN** 对应挂点在相同的固定步发射，装上同一射速改装时产生相同的发射间隔变化
 
+#### Scenario: Target boost affects automatic fire through geometry
+
+- **WHEN** 目标加力，且仍在挂点配置的射程和射界内
+- **THEN** 挂点继续按当前装配的冷却和锁定规则自动发射。目标因加力飞出射程或射界时，挂点停止向其发射
+
 ### Requirement: Turret traverse and firing arc
 
 玩家与空中 NPC 的自动炮塔 MUST 在挂点的回转范围 `turretArc` 内，按配置的 `turnRate` 从当前炮位方向逐步转向目标。开火时从炮塔的实际世界姿态和其炮口射界 `arc` 判断发射条件，炮塔模型和枪口使用同一炮位状态。

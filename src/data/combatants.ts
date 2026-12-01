@@ -4,7 +4,7 @@ import { AIRFRAMES, eraOf, type Airframe, type EraId } from "./aircrafts";
 import { fighterStationZ, fighterUnit, spitfireVbSheet, zero21Sheet } from "./pistonFighterSheets";
 import { ENEMIES } from "./enemies";
 import { ERA_ENEMIES } from "./eraEnemies";
-import { referenceJetById } from "./referenceJetParts";
+import { REFERENCE_JET_AIRFRAMES, referenceJetById } from "./referenceJetParts";
 import { ERAS } from "./eras";
 import { WEAPONS } from "./weapons";
 import { upgradeConfigDiagnostics, upgradeById } from "./upgrades";
@@ -276,16 +276,20 @@ const mountsFor = (frame: Airframe, parts: readonly CombatPartRecipe[]): MountRe
 };
 
 export function playerCombatant(frame: Airframe): CombatantConfig {
-  const parts = partsFor(frame);
+  const reference = referenceJetById(frame.id);
+  const parts = reference?.parts ?? partsFor(frame);
+  const mounts = reference ? primaryMounts(frame.gun).map(mount => ({
+    ...mount, partId: "center_body", offset: { x: 0, y: -.24, z: frame.length * .46 }, barrelSpacing: .18,
+  })) : mountsFor(frame, parts);
   return {
     id: frame.id, name: frame.name, era: eraOf(frame), layer: "air", tags: [frame.role],
     frame: { model: "air", mass: frame.mass, length: frame.length, wingspan: frame.wingspan, wingArea: frame.wingArea, maxSpeed: frame.maxSpeed, cruiseSpeed: frame.cruiseSpeed, acceleration: frame.acceleration, turnRate: frame.turnRate, energyMax: frame.energyMax, energyDrain: frame.energyDrain, energyRecover: frame.energyRecover, liftCenterY: frame.liftCenterY, liftCenterZ: frame.liftCenterZ },
-    parts, mounts: mountsFor(frame, parts), topology: defaultTopology(frame), capabilities: { bombing: Boolean(frame.bomb), lock: frame.missile, boost: true, routeKinds: [] }, visual: { modelKey: frame.id, eraSkin: eraOf(frame), color: frame.color, accent: frame.accent, liveryId: frame.liveryId, scale: 1 }, combat: { collisionRadius: frame.footprint, weaponDamage: 0, fireInterval: 2 }, sourceAircraftId: frame.id,
+    parts, mounts, topology: reference ? undefined : defaultTopology(frame), capabilities: { bombing: Boolean(frame.bomb), lock: frame.missile, boost: frame.energyMax > 0, routeKinds: [] }, visual: { modelKey: frame.id, eraSkin: eraOf(frame), color: frame.color, accent: frame.accent, liveryId: frame.liveryId, scale: 1 }, combat: { collisionRadius: frame.footprint, weaponDamage: 0, fireInterval: 2 }, sourceAircraftId: frame.id,
   };
 }
 
 export const COMBATANT_CONFIGS: Record<string, CombatantConfig> = Object.fromEntries(
-  AIRFRAMES.map(frame => [frame.id, playerCombatant(frame)]),
+  [...AIRFRAMES, ...REFERENCE_JET_AIRFRAMES].map(frame => [frame.id, playerCombatant(frame)]),
 );
 
 for (const [id, enemy] of Object.entries(ENEMIES)) {
@@ -388,11 +392,11 @@ export const BALLOON_TARGET_MODEL_ID = "target:recon_balloon";
 const ww1AircraftFromPioneer = new Set(["reference_caudron_g3", "reference_ilya_muromets", "reference_voisin_iii"]);
 
 export function combatAircraftFrame(modelId: string) {
-  return AIRFRAMES.find(frame => frame.id === modelId);
+  return AIRFRAMES.find(frame => frame.id === modelId) ?? REFERENCE_JET_AIRFRAMES.find(frame => frame.id === modelId);
 }
 
 function modelMatchesEra(modelId: string, era: EraId) {
-  const modelEra = combatAircraftFrame(modelId)?.era ?? referenceJetById(modelId)?.frame.era;
+  const modelEra = combatAircraftFrame(modelId)?.era;
   return modelEra === era || (era === "ww1" && ww1AircraftFromPioneer.has(modelId));
 }
 
@@ -401,12 +405,11 @@ for (const [era, kind, name, template, behavior, availableFrom, health, speed, t
   const original = NPC_PROFILES[template];
   const id = era === "jet" ? kind : era + ":" + kind;
   const aircraft = modelId ? COMBATANT_CONFIGS[modelId] : undefined;
-  const reference = modelId ? referenceJetById(modelId) : undefined;
   const balloon = kind === "recon_balloon";
-  const parts: CombatPartRecipe[] = aircraft?.parts ?? reference?.parts ?? (balloon ? [{
+  const parts: CombatPartRecipe[] = balloon ? [{
     id: "center_body", role: "body", slot: "center", side: 0, health, damageTransfer: 1,
     detachable: false, radius: 1.1, lift: 1, thrust: 1,
-  }] : base.parts);
+  }] : base.parts;
   const maxHealth = parts.reduce((sum, part) => sum + part.health, 0);
   const weapon = weaponId ? WEAPONS[weaponId] : undefined;
   if (weaponId && !weapon) throw new Error("Unknown era weapon " + weaponId);
@@ -422,28 +425,22 @@ for (const [era, kind, name, template, behavior, availableFrom, health, speed, t
     targetLayers: weapon?.targetLayers ?? ["air"],
     overrides: { damage },
   };
-  const aircraftMounts = aircraft?.mounts.filter(mount => mount.id.startsWith("primary"));
-  const mounts = aircraftMounts?.length ? aircraftMounts.map(mount => ({
-    ...mount, weaponId: primary.weaponId, arc: primary.arc, targetLayers: primary.targetLayers, overrides: primary.overrides,
-  })) : [{ ...primary, ...(reference ? { offset: { x: 0, y: -.24, z: reference.frame.length * .46 }, barrelSpacing: .18 } : {}) }];
-  const airMotion = aircraft?.frame.model === "air" ? aircraft.frame : base.frame;
-  COMBATANT_CONFIGS[id] = {
+  const motion = base.frame;
+  COMBATANT_CONFIGS[id] = aircraft?.frame.model === "air" ? {
+    ...aircraft, id, name, era, tags: [kind, ...(elite ? ["elite"] : [])],
+    visual: { ...aircraft.visual, eraSkin: era },
+  } : {
     ...base, id, name, era,
     tags: [kind, ...(elite ? ["elite"] : [])],
     parts: parts.map(part => ({ ...part, health: part.health * health / maxHealth })),
-    topology: aircraft?.topology,
-    frame: airMotion.model === "air"
-      ? npcFlight({ ...airMotion, ...(reference && {
-        length: reference.frame.length, wingspan: reference.frame.wingspan,
-        mass: reference.mass, wingArea: reference.wingArea,
-        liftCenterY: reference.frame.liftCenterY, liftCenterZ: reference.frame.liftCenterZ,
-      }), ...(balloon && { length: 2.2, wingspan: 1.8 }) }, kind, behavior, speed, turnRate ?? airMotion.turnRate)
-      : { ...base.frame, maxSpeed: speed, turnRate: turnRate ?? base.frame.turnRate },
+    frame: motion.model === "air"
+      ? npcFlight({ ...motion, length: 2.2, wingspan: 1.8 }, kind, behavior, speed, turnRate ?? motion.turnRate)
+      : { ...motion, maxSpeed: speed, turnRate: turnRate ?? motion.turnRate },
     capabilities: { ...base.capabilities, boost: base.layer === "air" && airAttackFor(behavior).attackBoost > 0 },
-    mounts: weapon ? mounts : [],
+    mounts: weapon ? [primary] : [],
     visual: { ...base.visual, modelKey: balloon ? BALLOON_TARGET_MODEL_ID : modelId ?? kind, eraSkin: era },
     sourceAircraftId: modelId,
-    combat: { ...base.combat, collisionRadius: aircraft?.combat.collisionRadius ?? (reference ? reference.frame.length * .14 : balloon ? 1.1 : base.combat.collisionRadius),
+    combat: { ...base.combat, collisionRadius: balloon ? 1.1 : base.combat.collisionRadius,
       weaponDamage: damage, fireInterval: behavior === "chase" ? 1.15 : base.combat.fireInterval },
   };
   NPC_PROFILES[id] = {
@@ -607,8 +604,7 @@ export function validateNpcProfile(profile: NpcProfile, combatants: ReadonlyMap<
         attack.attackAngle > 180 || attack.reentryDistance < attack.breakDistance ||
         (attack.tailDistance !== undefined && (attack.tailDistance.length !== 2 || attack.tailDistance.some((value) => !Number.isFinite(value) || value <= 0) || attack.tailDistance[0] > attack.tailDistance[1])) ||
         [attack.tailHoldTime, attack.lostAngle, attack.breakOffset, attack.actionCooldown, attack.aimTolerance]
-          .some((value) => value !== undefined && (!Number.isFinite(value) || value <= 0)) ||
-        (attack.attackBoost > 0 && !config.capabilities.boost))
+          .some((value) => value !== undefined && (!Number.isFinite(value) || value <= 0)))
       errors.push("invalid air attack, breakaway or reentry profile");
   }
   return errors.length ? { id: profile.id, errors } : undefined;

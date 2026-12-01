@@ -2,6 +2,7 @@ import { RULES } from "../../data/config";
 import type { Phase, WorldEvent } from "../../simulation/types";
 import { edgeAnchors, radarPoint, type EdgeRect, type ThreatView } from "./combatHints";
 import { NodePool, setMeter } from "./components";
+import { DamageNumbers } from "./DamageNumbers";
 
 export interface NameplateView {
   id: number;
@@ -21,6 +22,7 @@ const RADAR_DIAMETER = 84;
 const EDGE_INSET = { left: 14, right: 14, top: 124, bottom: 156 };
 
 export class CombatHud {
+  readonly damageNumbers: DamageNumbers;
   readonly root = document.createElement("div");
   private readonly radar = document.createElement("div");
   private readonly edges = document.createElement("div");
@@ -37,6 +39,7 @@ export class CombatHud {
   private viewportHeight = 844;
 
   constructor(host: HTMLElement, private readonly labels: HTMLElement) {
+    this.damageNumbers = new DamageNumbers(labels);
     this.root.className = "combat-hud";
     this.root.setAttribute("aria-hidden", "true");
     this.radar.className = "combat-radar";
@@ -110,6 +113,7 @@ export class CombatHud {
 
   consume(events: readonly WorldEvent[]) {
     for (const event of events) {
+      this.damageNumbers.consume(event);
       if (event.type === "enemy_fire" || event.type === "ground_attack" || event.type === "missile_lock_warning") {
         this.alertTimer = 0.45;
         this.root.classList.add("combat-alert");

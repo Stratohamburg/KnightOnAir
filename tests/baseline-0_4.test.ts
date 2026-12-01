@@ -130,7 +130,7 @@ describe("0.4 fixed-seed baseline", () => {
     p.bank = .65;
     const enemy = world.spawnEnemy("hunter", 0, 10)!;
     world.frame(2 * RULES.step);
-    const shots = world.consumeEvents().filter((event) => event.type === "weapon_fired");
+    const shots = world.consumeEvents().filter(event => event.type === "weapon_fired").filter(event => event.entityId === p.id);
     expect(shots.length).toBeGreaterThan(0);
     for (const shot of shots) {
       const projectile = world.projectiles.items.find(({ id }) => id === shot.projectileId)!;
@@ -216,8 +216,9 @@ describe("0.4 era and combat rules", () => {
   it("creates the correct era variant and shares the surface budget across all layers", () => {
     const pioneer = new World(simulationFrame("sparrow_05"), 42, { director: false });
     const hunter = pioneer.enemies.find((enemy) => enemy.kind === "hunter")!;
-    expect(hunter.health).toBeCloseTo(39);
-    expect(hunter.weapons[0].config.id).toBe("ww1_twin_mg");
+    const farman = airframeById("reference_farman_mf11");
+    expect(hunter.health).toBeCloseTo(farman.health);
+    expect(hunter.weapons[0].config.id).toBe(farman.gun);
     expect(pioneer.spawnEnemy("missile_truck", 0, 30)).toBeUndefined();
 
     const world = new World(airframeById("falcon_13"), 42, { director: false });
@@ -334,6 +335,7 @@ describe("0.4 era and combat rules", () => {
       controller.push({ time: 1.5, intent: playerIntent({ heading: Math.PI / 2, throttle: .8 }) });
       controller.push({ time: 0, intent: playerIntent({ heading: Math.PI, throttle: .4, fire: true }) });
       const enemy = world.spawnReplayOpponent(lightJet, controller, 0, 24);
+      enemy.weapons = [];
       for (let i = 0; i < 3 * hz; i++) world.frame(1 / hz);
       expect(world.actors.some((actor) => actor.id === enemy.id)).toBe(true);
       expect(enemy.bank).not.toBe(0);

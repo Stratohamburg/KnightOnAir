@@ -86,6 +86,8 @@ export function validateCampaignMissions(missions: readonly CampaignMission[], r
           report(`invalid delay for ${target.id}`);
         if (target.health !== undefined && !(target.health > 0 && Number.isFinite(target.health)))
           report(`invalid health for ${target.id}`);
+        if (target.health !== undefined && config.sourceAircraftId)
+          report(`aircraft ${target.id} must use the health of its installed build`);
         if (target.weaponId && (!Object.hasOwn(WEAPONS, target.weaponId) ||
             (WEAPONS[target.weaponId].eras && !WEAPONS[target.weaponId].eras!.includes(mission.era))))
           report(`invalid weapon ${target.weaponId} for ${target.id}`);

@@ -97,11 +97,11 @@ function sortie(order: number, id: string, name: string, briefing: string, stage
 }
 
 const relay = target("relay", "中继站", "resource", at(-10, 31), { friendly: true, motion: staticMotion, health: 120 });
-const scout = target("recon", "侦察机", "scout", at(3, 18), { friendly: true, health: 110,
+const scout = target("recon", "侦察机", "scout", at(3, 18), { friendly: true,
   motion: { points: [{ x: -7, z: 88 }, { x: 24, z: 160 }], speed: 4.8 } });
 const transport = target("transport", "运输船", "landing_ship", onRoute(water, 405), { friendly: true, health: 280 });
-const boss = target("gunship", "飞翼重火力机", "gunship", from(-.2), { health: 170 });
-const evacuation = target("transport-plane", "运输机", "bomber", at(3, 18), { friendly: true, health: 180,
+const boss = target("gunship", "飞翼重火力机", "gunship", from(-.2));
+const evacuation = target("transport-plane", "运输机", "bomber", at(3, 18), { friendly: true,
   motion: { points: [{ x: 20, z: 100 }, { x: -9, z: 196 }], speed: 5.5 } });
 
 export const CAMPAIGN_MISSIONS: readonly CampaignMission[] = [
@@ -126,9 +126,9 @@ export const CAMPAIGN_MISSIONS: readonly CampaignMission[] = [
       { deadline: { routeDistance: 510 }, health: 114 })]),
   ], "ww1_light_bomb"),
   sortie(8, "relay-defense", "守住中继站", "优先拦截飞向中继站的攻击机，守住两波。", [
-    stage("first-wave", "保护中继站", [relay, target("raid-1", "掠袭机", "striker", from(-.12), { attacks: relay.id, weaponId: "howitzer" })], { next: "second-wave" }),
-    stage("second-wave", "抵挡两路掠袭", [relay, target("raid-2", "左侧掠袭机", "striker", from(.95), { attacks: relay.id, weaponId: "howitzer" }),
-      target("raid-3", "右侧掠袭机", "hunter", from(-1.15), { attacks: relay.id, weaponId: "howitzer" })]),
+    stage("first-wave", "保护中继站", [relay, target("raid-1", "掠袭机", "striker", from(-.12), { attacks: relay.id, weaponId: "ww1_light_bomb" })], { next: "second-wave" }),
+    stage("second-wave", "抵挡两路掠袭", [relay, target("raid-2", "左侧掠袭机", "striker", from(.95), { attacks: relay.id, weaponId: "ww1_light_bomb" }),
+      target("raid-3", "右侧掠袭机", "hunter", from(-1.15), { attacks: relay.id, weaponId: "ww1_light_bomb" })]),
   ]),
   sortie(9, "cross-the-trenches", "越过堑壕", "跟随侦察机穿过两个航点，拦截沿途敌机。", [
     stage("first-leg", "护送侦察机", [scout, target("interceptor-1", "正面拦截机", "hunter", from(.2), { attacks: scout.id })],
@@ -138,7 +138,7 @@ export const CAMPAIGN_MISSIONS: readonly CampaignMission[] = [
   ]),
   sortie(10, "trench-ace", "堑壕王牌", "先击落护卫，再把握王牌切入和脱离的窗口。", [
     stage("guards", "击落护卫", [target("guard-a", "护卫机", "escort", from(-.28)), target("guard-b", "护卫机", "escort", from(.28))], { next: "ace" }),
-    stage("ace", "击落堑壕王牌", [target("ace", "堑壕王牌", "fighter_ace", from(.65), { health: 115 })]),
+    stage("ace", "击落堑壕王牌", [target("ace", "堑壕王牌", "fighter_ace", from(.65))]),
   ]),
   sortie(11, "ironwing-strait", "铁翼海峡", "优先拦截最接近防线的指定轰炸机。", [
     stage("intercept", "拦截轰炸机", [-1, 0, 1].map((side, index) =>
@@ -170,7 +170,7 @@ export const CAMPAIGN_MISSIONS: readonly CampaignMission[] = [
   ], "jet_air_missile"),
   sortie(17, "high-speed-intercept", "高速追击", "用加力抢到高速掠袭机前方，在越线前击落它。", [
     stage("crossing", "拦截高速掠袭机", [target("raider", "高速掠袭机", "jet_bomber", at(-38, 58),
-      { health: 130, motion: { points: [{ x: 138, z: 42 }], speed: 10.5 }, deadline: { pathEnd: true } })]),
+      { motion: { points: [{ x: 138, z: 42 }], speed: 10.5 }, deadline: { pathEnd: true } })]),
   ]),
   sortie(18, "air-defense-net", "穿过防空网", "用告警定位地面锁定威胁，摧毁两处导弹车。", [
     stage("battery", "摧毁独立导弹车", [target("sam-a", "导弹车", "missile_truck", at(0, 42), { motion: staticMotion, health: 95 })], { next: "guarded" }),
@@ -186,7 +186,7 @@ export const CAMPAIGN_MISSIONS: readonly CampaignMission[] = [
   sortie(20, "coastal-showdown", "海岸决战", "依次摧毁防空节点、拦截高速掠袭机、击落海岸王牌。", [
     stage("defense", "摧毁防空节点", [target("defense", "防空节点", "aa_truck", at(-5, 39), { motion: staticMotion })], { next: "intercept" }),
     stage("intercept", "拦截高速掠袭机", [target("raider", "高速掠袭机", "jet_bomber", from(.6),
-      { health: 125, deadline: { seconds: 34 } })], { delay: 4, next: "ace" }),
+      { deadline: { seconds: 34 } })], { delay: 4, next: "ace" }),
     stage("ace", "击落海岸王牌", [target("ace", "海岸王牌", "ace", from(-.7))], { delay: 4 }),
   ], "gravity_bomb", { weather: "clear", period: "dusk", periodTransition: { to: "night", trigger: { stage: "intercept" }, duration: 36 } }),
 ];

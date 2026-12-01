@@ -455,6 +455,7 @@ describe("authored campaign sorties", () => {
     const run = world.mission!;
     const actor = run.targets.get("recon")!.actor!;
     for (let n = 0; n < 60 * 75 && !run.result; n++) {
+      for (const enemy of world.enemies) if (enemy !== actor) enemy.weapons.length = 0;
       const x = actor.x - world.player.x, z = actor.z - world.player.z, d = Math.hypot(x, z);
       world.step(RULES.step, { x: x / d, z: z / d, magnitude: .35, active: true });
     }
@@ -473,7 +474,7 @@ describe("authored campaign sorties", () => {
     const boss = launch(15);
     tick(boss, .5);
     const actor = boss.mission!.targets.get("gunship")!.actor!;
-    boss.damageEnemy(actor, 101);
+    boss.damageEnemy(actor, actor.maxHealth * .55);
     boss.step(RULES.step);
     expect(boss.mission?.stage.id).toBe("showdown");
     expect(boss.mission?.targets.get("gunship")?.actor).toBe(actor);
@@ -555,6 +556,7 @@ describe("authored campaign sorties", () => {
   it("spawns multiple bombers, supports clearing or breaching the crossing, and exposes missile-truck warnings", () => {
     const intercept = launch(11);
     intercept.player.weapons.length = 0;
+    intercept.player.invulnerable = 10;
     tick(intercept, 7.5);
     const active = [...intercept.mission!.targets.values()].filter(({ actor }) => actor?.health);
     expect(active).toHaveLength(3);

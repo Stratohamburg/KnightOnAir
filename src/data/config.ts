@@ -12,7 +12,6 @@ export const RULES = {
   maxPickups: 56,
   maxEffects: 80,
   playerAimAssist: { travelTimeFraction: 0.65, maxLeadTime: 0.5 },
-  invulnerability: 0.65,
   bombThreshold: 0.82,
   bombSettleRate: 0.64,
   bombFallTime: 1.4,

@@ -596,6 +596,7 @@ export class GameApp {
         }
       : undefined;
     hud.update(w.phase, p, contacts, dt);
+    hud.damageNumbers.render(w.elapsed, (x, y, z) => r.project(x, y, z), (x, y, z) => r.isCloudOccluded(x, y, z));
     hud.updateLabels(labels, lockLabel, aimLabel);
   }
 

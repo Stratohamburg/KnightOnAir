@@ -195,12 +195,12 @@ function airCombatIntent(
   const threatBearing = angleDelta(bearing + Math.PI, player.heading);
   const threatened = !routeAttack && actor.factionId !== "player" &&
     Math.abs(angleDelta(bearing, actor.heading)) > 1.4 &&
-    (player.weapons?.some(weapon => {
+    player.weapons?.some(weapon => {
       if (weapon.config.category === "area" || !(weapon.config.targetLayers ?? ["air"]).includes("air")) return false;
       if (player.parts && !weaponMountActive(player.parts, weapon)) return false;
       return distance <= Math.min(30, weapon.config.range) &&
         Math.abs(angleDelta(threatBearing, weapon.baseAngle)) <= Math.max(.24, weapon.config.arc * RAD / 2);
-    }) || actor.state === "breaking" && distance <= 24);
+    });
   if (threatened && actor.state !== "defending") {
     actor.breakHeading = actor.heading + (Math.abs(lateralOffset) < .8 ? side : -Math.sign(lateralOffset)) * 1.12;
     transition("defending");

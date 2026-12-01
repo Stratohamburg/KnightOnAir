@@ -2,6 +2,8 @@ import type { EraId } from "./aircrafts";
 
 export type TargetLayer = "air" | "ground" | "water";
 export interface WeaponConfig {
+  criticalChance?: number;
+  criticalBonus?: number;
   effectId?: string;
   eras?: EraId[];
   targetLayers?: TargetLayer[];
@@ -39,6 +41,8 @@ const weapon = (
   id,
   name,
   category: "directional",
+  criticalChance: p.category === "area" ? 0 : 0.08,
+  criticalBonus: 0.8,
   damage: 8,
   fireRate: 5,
   speed: 22,

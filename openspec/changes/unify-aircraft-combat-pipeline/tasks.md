@@ -26,5 +26,5 @@
 
 ## 5. 集成验收
 
-- [ ] 5.1 运行 `npm test`、`npm run check`、`npm run build` 和 `openspec validate unify-aircraft-combat-pipeline --strict`，验证玩家出击、回放、自由巡航、战役和内容配置的集成回归。
+- [x] 5.1 运行 `npm test`、`npm run check`、`npm run build` 和 `openspec validate unify-aircraft-combat-pipeline --strict`，验证玩家出击、回放、自由巡航、战役和内容配置的集成回归。
 - [x] 5.2 用实际战役和自由巡航竖屏试玩，记录首轮有效射击、持续射界内的弹道与声音、导弹预警、攻守转换和任务完成结果。将通过的场景与待处理差异写入 `docs/VERIFICATION.md`。

@@ -1,4 +1,5 @@
 import type { CombatPartRecipe } from "./combatants";
+import type { Airframe } from "./aircrafts";
 import { meteorBody, meteorF3Frame, meteorInboardWing, meteorNacelle, meteorOutboardWing, meteorTailplane, meteorUnit, meteorZ } from "./meteorF3ModelSheet";
 import { fb5Boom, fb5BoomX, fb5Frame, fb5Pod, fb5Tailplane, fb5Unit, fb5Wing, fb5Z } from "./vampireFb5Sheet";
 
@@ -99,6 +100,25 @@ export const REFERENCE_JETS = {
   [meteorF3Frame.id]: { frame: meteorF3Frame, parts: meteorParts(), mass: 4800, wingArea: 34.7 },
   [fb5Frame.id]: { frame: fb5Frame, parts: vampireParts(), mass: 3800, wingArea: 24.3 },
 };
+
+export const REFERENCE_JET_AIRFRAMES: readonly Airframe[] = Object.values(REFERENCE_JETS).map(({ frame, parts, mass, wingArea }) => {
+  const meteor = frame.id === meteorF3Frame.id;
+  return {
+    ...frame, mass, wingArea, wingCount: 1,
+    description: frame.role,
+    maxSpeed: meteor ? 15.375 : 6.3,
+    cruiseSpeed: meteor ? 7.375 : 5.04,
+    acceleration: meteor ? 11.75 : 2.898,
+    turnRate: meteor ? 131 : 80,
+    energyMax: meteor ? 65 : 0,
+    energyDrain: meteor ? 18 : 0,
+    energyRecover: meteor ? 9 : 0,
+    health: parts.reduce((sum, part) => sum + part.health, 0),
+    footprint: frame.length * .14,
+    hardpoints: 3, engines: meteor ? 2 : 1,
+    gun: "jet_autocannon", missile: false, turret: false, unlockScore: 0, unlockText: "",
+  };
+});
 
 export function referenceJetById(id: string) {
   return Object.hasOwn(REFERENCE_JETS, id) ? REFERENCE_JETS[id as keyof typeof REFERENCE_JETS] : undefined;

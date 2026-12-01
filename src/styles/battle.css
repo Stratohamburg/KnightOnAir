@@ -22,6 +22,22 @@
 }
 
 /* World projected labels (positioned with transform: translate3d) */
+.damage-popup {
+  position: absolute;
+  left: 0;
+  top: 0;
+  z-index: 2;
+  pointer-events: none;
+  padding: .2em .9em;
+  white-space: nowrap;
+  font: 900 21px/1 ui-rounded, "Arial Rounded MT Bold", system-ui, sans-serif;
+  font-variant-numeric: tabular-nums;
+  filter: drop-shadow(0 1px 2px #282115bd);
+}
+.damage-popup b { display: block; font-weight: 900; }
+.damage-popup > svg:first-child { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.damage-popup g.damage-vital, .damage-popup g.damage-flare { transform-origin: 50% 50%; }
+.damage-plane { position: absolute; bottom: 100%; left: 50%; width: 1em; height: .72em; transform: translateX(-50%); }
 .world-labels {
   position: absolute;
   inset: 0;

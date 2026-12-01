@@ -4,6 +4,7 @@ import {
   combatAircraftFrame,
   combatantById,
   type CombatantConfig,
+  type AirframeMotionConfig,
   assertCombatantConfigIntegrity,
   npcProfileById,
   type NpcProfile,
@@ -12,7 +13,7 @@ import {
 import { WEAPONS, type WeaponConfig, type TargetLayer } from "../data/weapons";
 import { FOKKER_UPGRADES, HO229_UPGRADES, UPGRADES, refitStructureLength, upgradePrice, upgradeById, type Upgrade } from "../data/upgrades";
 import type { EliteChestReward } from "../data/combatants";
-import { AIRFRAMES, type Airframe } from "../data/aircrafts";
+import type { Airframe } from "../data/aircrafts";
 import { ERAS, missionEraOf } from "../data/eras";
 import type { CampaignMission } from "../data/campaignMissions";
 import { resolveMissionFrame, validateCampaignMissions } from "./MissionValidation";
@@ -48,7 +49,7 @@ import { createDefaultRoutes, nearestRouteDistance, routeHeading, routeHeight, r
 import { npcIntent, playerIntent, type NetworkController } from "./Controllers";
 import { partFromRecipe, refreshAirframeSilhouette } from "./parts";
 import { applyCenterlineLayout, defaultTopology, lineExtension, mountForPart, mountForUpgrade } from "./CenterlineLayout";
-import { isUpgradeEligible, legalUpgrades, refitWeaponForEra, validateRefitPreset } from "./RefitRules";
+import { isUpgradeEligible, legalUpgrades, refitWeaponForEra } from "./RefitRules";
 import { ELITE_CHEST_REWARDS, WAVE_CONFIGS, shopTierForCompletedWave, waveConfig, type ShopTier } from "../data/waves";
 import {
   NO_INPUT,
@@ -97,6 +98,7 @@ interface WorldOptions {
 export class World {
   readonly clock = new WorldClock();
   readonly random: Random;
+  private readonly criticalRandom: Random;
   readonly telemetry = new Telemetry();
   readonly wind = new WindField();
   readonly environment: SortieEnvironment;
@@ -239,7 +241,7 @@ export class World {
       enabled: options.contactDamage?.enabled ?? true,
       player: Math.max(0, options.contactDamage?.player ?? 8),
       enemy: Math.max(0, options.contactDamage?.enemy ?? 8),
-      protection: Math.max(0, options.contactDamage?.protection ?? RULES.invulnerability),
+      protection: Math.max(0, options.contactDamage?.protection ?? 0),
     };
     const firstWave = waveConfig(1);
     this.waveState = {
@@ -270,6 +272,7 @@ export class World {
     this.supplyEnabled = options.supply ?? options.director !== false;
     this.seed = seed;
     this.random = new Random(seed);
+    this.criticalRandom = new Random(seed ^ 0x526ad3);
     assertCombatantConfigIntegrity();
     const playerConfig = combatantById(frame.id);
     if (!playerConfig || playerConfig.layer !== "air" || playerConfig.frame.model !== "air")
@@ -283,9 +286,7 @@ export class World {
       bay.centerline = mountForUpgrade("bomb_bay", bay, frame, p.parts);
       p.parts.push(bay);
     }
-    refreshAirframeSilhouette(p.parts, p.stats.wingspan, p.stats.length, frame.engines === 4 ? .75 : .48, frame.wingCount ?? 1, frame.length, undefined, frame);
-    this.applyPlayerCenterlineLayout();
-    p.hitExtent = silhouetteExtent(p.parts);
+    this.initializeAircraftLayout(p, this.refitLayout);
     for (const mount of playerConfig.mounts)
       if (!options.mission?.loadout.exclusive && mount.weaponId !== frame.bomb)
         this.addConfiguredWeapon(p, mount, playerConfig);
@@ -319,6 +320,19 @@ export class World {
       : Number.POSITIVE_INFINITY;
     if (!options.showroom) for (let i = 0; i < 6; i++)
       this.spawnPickup("coin", Math.sin(i * 0.4) * 1.6, 4 + i * 2.4, 1, 12);
+  }
+  private aircraftMotion(base: AirframeMotionConfig, stats: Stats): AirframeMotionConfig {
+    const { wingspan, length, acceleration, maxSpeed, turnRate, energyMax, energyDrain, energyRecover, windResponse } = stats;
+    return { ...base, wingspan, length, acceleration, maxSpeed, turnRate, energyMax, energyDrain, energyRecover, windResponse };
+  }
+  private initializeAircraftLayout(aircraft: Player, layout: RefitLayout) {
+    const { frame } = aircraft;
+    if (combatantById(frame.id).topology) {
+      refreshAirframeSilhouette(aircraft.parts, aircraft.stats.wingspan, aircraft.stats.length,
+        frame.engines === 4 ? .75 : .48, frame.wingCount ?? 1, frame.length, undefined, frame);
+      this.applyPlayerCenterlineLayout(aircraft, layout);
+    }
+    aircraft.hitExtent = silhouetteExtent(aircraft.parts);
   }
   private applyPlayerCenterlineLayout(player = this.player, layout = this.refitLayout) {
     const config = combatantById(player.configId);
@@ -361,7 +375,7 @@ export class World {
     };
   }
   private addConfiguredWeapon(entity: Player | Enemy, mount: CombatantConfig["mounts"][number], config: CombatantConfig) {
-    addConfiguredWeapon(entity, mount, config.layer, () => entity === this.player ? 0 : .2);
+    addConfiguredWeapon(entity, mount, config.layer);
   }
   private part(
     id: string,
@@ -675,6 +689,7 @@ export class World {
     p.prevHeading = p.heading;
     p.prevBank = p.bank;
     p.invulnerable = Math.max(0, p.invulnerable - dt);
+    this.updateDamageEffects(p, dt);
     p.hitFlash = Math.max(0, p.hitFlash - dt * 4);
     const nextDamage = evaluateDamage(p.parts);
     p.damage = nextDamage;
@@ -710,22 +725,14 @@ export class World {
         bomb: this.isBombing,
       }),
       configuredFlight({
-        mass: p.frame.mass,
-        wingspan: s.wingspan,
-        wingArea: p.frame.wingArea,
-        acceleration: s.acceleration,
-        maxSpeed: s.maxSpeed,
-        cruiseSpeed: p.frame.cruiseSpeed,
-        turnRate: s.turnRate * (this.isBombing ? 0.65 : 1),
+        ...this.aircraftMotion(combatantById(p.configId).frame as AirframeMotionConfig, s),
+        turnRate: s.turnRate * (this.isBombing ? .65 : 1),
         bankLimit: this.isBombing ? bombingBank : undefined,
-        energyMax: s.energyMax,
-        energyDrain: s.energyDrain,
-        energyRecover: s.energyRecover,
-        windResponse: s.windResponse,
       }, p.parts),
       nextDamage,
       dt,
       this.wind,
+      p.slow > 0 ? .6 : 1,
     );
     if (p.boosting !== previousBoosting) {
       this.boostStatePulse = 0.25;
@@ -764,7 +771,7 @@ export class World {
           actor.weapons.length = 0;
         }
         const { health, weaponId } = target.config;
-        if (health !== undefined) {
+        if (health !== undefined && (actor.layer !== "air" || actor.kind === "recon_balloon")) {
           const scale = health / actor.maxHealth;
           for (const part of actor.parts) {
             part.health *= scale;
@@ -780,9 +787,8 @@ export class World {
             : config.mounts[0]?.partId ?? "center_body";
           actor.weapons.length = 0;
           this.addConfiguredWeapon(actor, {
-            id: "mission-attack", partId: part, weaponId, count: 1, arc: 48, baseAngle: 0,
+            id: "mission-attack", partId: part, weaponId, count: weapon.count, arc: weapon.arc, baseAngle: 0,
             targetLayers: weapon.targetLayers ?? ["air"],
-            overrides: { damage: 35, range: 35 }, offset: { x: 0, y: -.15, z: .4 },
           }, config);
         }
         const waypoint = target.motion?.points[0];
@@ -806,12 +812,19 @@ export class World {
       const pool = plan.air.filter((id) => npcProfileById(id, this.era)?.spawn.phases.includes(phase));
       const count = p.health / this.playerMaxHealth < .35 ? 1 : 2 + Math.min(2, Math.floor(t / 70));
       const bearing = p.heading + this.random.range(-1.1, 1.1);
-      const tailKind = pool.includes("hunter") ? "hunter" : pool.find((id) => npcProfileById(id, this.era)?.behavior.kind === "chase");
+      const rearEntry = (id: string) => {
+        const profile = npcProfileById(id, this.era);
+        if (profile?.behavior.kind !== "chase") return false;
+        const frame = combatantById(profile.combatantId).frame;
+        return frame.model === "air" && frame.maxSpeed > Math.max(p.speed, p.frame.cruiseSpeed) + 1.2;
+      };
+      const tailKind = pool.includes("hunter") && rearEntry("hunter") ? "hunter" : pool.find(rearEntry);
       for (let index = 0; index < count && pool.length; index++) {
         const kind = index === 0 && tailKind ? tailKind : this.random.pick(pool);
         const profile = npcProfileById(kind, this.era);
-        const approach = profile?.behavior.kind === "chase"
-          ? Math.PI + (index - (count - 1) / 2) * .18
+        const side = index % 2 ? -1 : 1;
+        const approach = index === 0 && tailKind ? Math.PI
+          : profile?.behavior.kind === "chase" ? side * 1.05
           : bearing - p.heading + (index - (count - 1) / 2) * .24;
         this.requestSpawn(kind, p.heading + approach);
       }
@@ -940,92 +953,27 @@ export class World {
     return enemy;
   }
 
-  private applyEnemyRefits(enemy: Enemy, config: CombatantConfig, profile: NpcProfile) {
-    const ids = profile.refitIds;
-    if (!ids?.length) return true;
-    const resolvedFrame = combatAircraftFrame(config.visual.modelKey) ?? {
-      ...AIRFRAMES[0], id: config.id, era: config.era,
-      hardpoints: Math.max(config.mounts.length, AIRFRAMES[0].hardpoints),
-      mass: config.frame.mass, length: config.frame.length,
-      wingspan: config.frame.model === "air" ? config.frame.wingspan : AIRFRAMES[0].wingspan,
-    };
-    if (!resolvedFrame) return false;
-    const upgrades: string[] = [];
-    enemy.runtimeFrame = { ...config.frame };
-    enemy.refitIds = [];
-    const validation = validateRefitPreset({ frame: resolvedFrame, era: config.era, upgrades: [], parts: enemy.parts, weapons: enemy.weapons }, ids);
-    if (!validation.valid) return false;
-    for (const id of ids) {
-      const upgrade = upgradeById(id);
-      if (!upgrade || !isUpgradeEligible({ frame: resolvedFrame, era: config.era, upgrades, parts: enemy.parts, weapons: enemy.weapons }, upgrade))
-        return false;
-      upgrades.push(id);
-      enemy.refitIds.push(id);
-      if (upgrade.add && enemy.runtimeFrame.model === "air") {
-        for (const [key, value] of Object.entries(upgrade.add)) {
-          if (key in enemy.runtimeFrame && typeof value === "number")
-            (enemy.runtimeFrame as unknown as Record<string, number>)[key] += value;
-        }
-      }
-      if (upgrade.multiply && enemy.runtimeFrame.model === "air") {
-        for (const [key, value] of Object.entries(upgrade.multiply)) {
-          if (key in enemy.runtimeFrame && typeof value === "number")
-            (enemy.runtimeFrame as unknown as Record<string, number>)[key] *= value;
-        }
-      }
-      if (upgrade.id === "quick_feed")
-        for (const weapon of enemy.weapons) weapon.config = { ...weapon.config, fireRate: weapon.config.fireRate * 1.15 };
-      if (upgrade.id === "turret_fast_traverse")
-        for (const weapon of enemy.weapons)
-          if (weapon.config.category === "turret") weapon.config = { ...weapon.config, turnRate: weapon.config.turnRate * 1.25 };
-      if (upgrade.id === "twin_mount") {
-        const weapon = enemy.weapons.find(candidate => candidate.config.category !== "area" && candidate.config.count === 1);
-        if (weapon) weapon.config = { ...weapon.config, count: 2, damage: weapon.config.damage * .65 };
-      }
-      const newParts: Part[] = [];
-      for (const [index, recipe] of upgrade.parts.entries()) {
-        const part = partFromRecipe(`${id}_${enemy.id}_${index}`, { ...recipe, role: recipe.kind === "engine" ? "engine" : recipe.kind === "bombBay" ? "bay" : recipe.kind === "tailGun" ? "gun" : recipe.kind === "wing" ? "wing" : "body" });
-        part.centerline = mountForUpgrade(id, part, resolvedFrame, enemy.parts, index === 0 ? refitStructureLength(upgrade, resolvedFrame.geometryProfile) : undefined);
-        enemy.parts.push(part);
-        newParts.push(part);
-      }
-      for (const weaponId of upgrade.weapons ?? []) {
-        const part = newParts.find(candidate => candidate.role === "gun") ?? newParts[0];
-        if (!part) continue;
-        const weapon = refitWeaponForEra(weaponId, config.era);
-        if (!weapon) return false;
-        addConfiguredWeapon(enemy, {
-          id: `${id}_${enemy.id}_${weaponId}`,
-          partId: part.id,
-          weaponId,
-          count: weapon.count,
-          arc: weapon.arc,
-          baseAngle: 0,
-          targetLayers: weapon.targetLayers ?? ["air"],
-        }, config.layer);
-      }
-    }
-    enemy.maxHealth = totalPartMaxHealth(enemy.parts);
-    enemy.health = Math.min(enemy.maxHealth, enemy.health + enemy.parts.slice(-1).reduce((sum, part) => sum + part.health, 0));
-    enemy.damage = evaluateDamage(enemy.parts);
-    enemy.hitExtent = silhouetteExtent(enemy.parts);
-    return true;
-  }
-
   private createOpponent(profile: NpcProfile, config: CombatantConfig, kind: string, x: number, z: number): Enemy | undefined {
     const frame = combatAircraftFrame(config.visual.modelKey);
-    const parts = configuredParts(config, frame);
-    if (frame) {
-      refreshAirframeSilhouette(parts, frame.wingspan, frame.length, frame.engines === 4 ? .75 : .48,
-        frame.wingCount ?? 1, frame.length, undefined, frame);
-      if (config.topology) {
-        applyCenterlineLayout(config.topology, parts);
-        if (frame.geometryProfile === "ho229V2") applyHoPanelLayout(parts, frame.wingspan);
+    const heading = Math.atan2(this.player.x - x, this.player.z - z);
+    const build = frame ? createAirframeActor(frame, config) : undefined;
+    if (build && frame) {
+      const layout = { wingspan: frame.wingspan, length: frame.length };
+      build.heading = heading;
+      this.initializeAircraftLayout(build, layout);
+      for (const mount of config.mounts) this.addConfiguredWeapon(build, mount, config);
+      for (const id of profile.refitIds ?? []) {
+        const upgrade = this.aircraftRefits(frame).find(candidate => candidate.id === id);
+        if (!upgrade || !isUpgradeEligible({
+          frame, era: config.era, upgrades: build.upgrades, parts: build.parts, weapons: build.weapons,
+        }, upgrade)) return;
+        this.applyRefit(build, layout, upgrade, config.era);
       }
-    }
+    } else if (profile.refitIds?.length) return;
+    const parts = build?.parts ?? configuredParts(config);
     const totalHealth = totalPartHealth(parts);
     const totalMaxHealth = totalPartMaxHealth(parts);
-    const weapons: RuntimeWeapon[] = [];
+    const weapons: RuntimeWeapon[] = build?.weapons ?? [];
     const enemy: Enemy = {
       id: this.nextId++,
       kind,
@@ -1036,12 +984,12 @@ export class World {
       z,
       vx: 0,
       vz: 0,
-      heading: Math.atan2(this.player.x - x, this.player.z - z),
+      heading,
       turnVelocity: 0,
       bank: 0,
       rollVelocity: 0,
       speed: config.frame.model === "air" ? config.frame.cruiseSpeed : config.frame.maxSpeed,
-      energy: config.frame.model === "air" ? config.frame.energyMax : 0,
+      energy: build?.stats.energyMax ?? (config.frame.model === "air" ? config.frame.energyMax : 0),
       boost: 0,
       boosting: false,
       boostLocked: false,
@@ -1067,8 +1015,9 @@ export class World {
       breakWindow: 0,
       factionId: "enemy",
       controllerId: `npc:${profile.id}`,
-      runtimeFrame: { ...config.frame },
-      refitIds: [],
+      runtimeFrame: config.frame.model === "air" && build ? this.aircraftMotion(config.frame, build.stats) : config.frame,
+      buildStats: build?.stats,
+      refitIds: build?.upgrades ?? [],
       parts,
       weapons,
       damage: evaluateDamage(parts),
@@ -1080,8 +1029,7 @@ export class World {
       routeDistance: undefined,
       laneOffset: undefined,
     };
-    for (const mount of config.mounts) this.addConfiguredWeapon(enemy, mount, config);
-    if (!this.applyEnemyRefits(enemy, config, profile)) return;
+    if (!build) for (const mount of config.mounts) this.addConfiguredWeapon(enemy, mount, config);
     this.enemies.push(enemy);
     this.actors.push(enemy);
     return enemy;
@@ -1099,7 +1047,7 @@ export class World {
         (weapon) => this.isWeaponTarget(e.factionId ?? "enemy", assigned, weapon.config.targetLayers),
       ) ? assigned : p;
       const behavior = profile.behavior;
-      const runtimeFrame = e.refitIds?.length ? e.runtimeFrame ?? config.frame : config.frame;
+      const runtimeFrame = e.runtimeFrame ?? config.frame;
       e.prevX = e.x;
       e.prevZ = e.z;
       e.prevHeading = e.heading;
@@ -1107,12 +1055,7 @@ export class World {
       e.age += dt;
       if (e.parts) e.damage = evaluateDamage(e.parts);
       e.flash = Math.max(0, e.flash - dt * 5);
-      if (e.burn > 0) {
-        e.burn -= dt;
-        this.damageEnemy(e, dt * 12, undefined, undefined, "fire");
-      }
-      e.slow = Math.max(0, e.slow - dt);
-      e.armorBreak = Math.max(0, e.armorBreak - dt);
+      this.updateDamageEffects(e, dt);
       if (e.health <= 0) continue;
       const anchor = behavior.escortAnchorTag
         ? this.enemies.find((other) => other.id !== e.id && other.health > 0 &&
@@ -1218,10 +1161,9 @@ export class World {
           e.z += e.vz * dt;
         }
       }
-      if (e.factionId !== "player") this.updateMountWeapons(e, [defender, ...this.enemies], dt);
       if (e.factionId !== "player" && e.layer === "air" && e.kind !== "recon_balloon" &&
           distance(e, p) < e.radius + 0.7 && targetMotion?.motion?.speed !== 0)
-        this.resolveContact(e, p, behavior.kind === "dive" ? 28 : this.contactDamage.player);
+        this.resolveContact(e, p);
       e.warning = Math.max(0, e.warning - dt);
       if (e.state === "breaking") e.warning = 0;
     }
@@ -1238,13 +1180,13 @@ export class World {
   private isWeaponTarget(factionId: string, actor: CombatEntity, layers: WeaponConfig["targetLayers"]) {
     return actor.factionId !== factionId && actor.health > 0 && (layers ?? ["air"]).includes(actor.layer);
   }
-  private resolveContact(enemy: Enemy, player: Player, playerDamage: number) {
+  private resolveContact(enemy: Enemy, player: Player) {
     if (!this.contactDamage.enabled) return;
     const key = `${enemy.id}:player`;
     const remaining = this.contactCooldowns.get(key) ?? 0;
     if (remaining > 0) return;
     this.contactCooldowns.set(key, .3);
-    const damage = playerDamage > 0 ? playerDamage : this.contactDamage.player;
+    const damage = this.contactDamage.player;
     if (damage > 0) this.damageEntity(player, this.impactPart(player, enemy.x, enemy.z), damage, enemy.x, enemy.z, enemy.kind, "player",
       this.impactSnapshot(player, enemy.x, enemy.z, "contact"));
     if (this.contactDamage.enemy > 0 && enemy.health > 0)
@@ -1252,11 +1194,17 @@ export class World {
         this.impactSnapshot(enemy, player.x, player.z, "contact"));
   }
   private updateWeapons(dt: number) {
-    this.updateMountWeapons(this.player, this.enemies, dt);
+    this.updateMountWeapons(this.player, this.actors, dt);
+    for (const enemy of this.enemies) {
+      const assigned = this.mission?.targetFor(enemy.id)?.config.attacks;
+      const preferred = assigned ? this.mission?.targets.get(assigned)?.actor : undefined;
+      this.updateMountWeapons(enemy, this.actors, dt, preferred);
+    }
   }
 
-  private updateMountWeapons(entity: Player | Enemy, candidates: readonly CombatEntity[], dt: number) {
+  private updateMountWeapons(entity: Player | Enemy, candidates: readonly CombatEntity[], dt: number, preferred?: CombatEntity) {
     const player = entity === this.player ? this.player : undefined;
+    const stats = "stats" in entity ? entity.stats : entity.buildStats;
     const faction = entity.factionId ?? "enemy";
     for (const weapon of entity.weapons) {
       const part = entity.parts.find(candidate => candidate.id === weapon.partId);
@@ -1271,55 +1219,52 @@ export class World {
         continue;
       }
       if (config.category === "area") {
-        const payloadTarget = candidates.find(candidate => this.isWeaponTarget(faction, candidate, config.targetLayers) &&
-          distance(entity, candidate) <= config.range);
+        const payloadTarget = preferred && this.isWeaponTarget(faction, preferred, config.targetLayers) &&
+          distance(entity, preferred) <= config.range ? preferred : candidates.find(candidate =>
+            this.isWeaponTarget(faction, candidate, config.targetLayers) && distance(entity, candidate) <= config.range);
         if (payloadTarget && weapon.cooldown <= 0 && entity !== this.player)
           this.dropPayload(entity, weapon, payloadTarget);
         continue;
       }
-      const lockTime = config.lockTime > 0 ? Math.max(.15, config.lockTime + (player?.stats.lockTime ?? 0)) : 0;
+      const lockTime = config.lockTime > 0 ? Math.max(.15, config.lockTime + (stats?.lockTime ?? 0)) : 0;
       if (config.category !== "turret") weapon.heading = entity.heading + weapon.baseAngle;
       else if (!Number.isFinite(weapon.heading)) weapon.heading = entity.heading + weapon.baseAngle;
       let origin = this.weaponMuzzle(entity, weapon, (config.count - 1) / 2);
       if (!origin) continue;
       let arcHeading = Math.atan2(origin.direction.x, origin.direction.z);
-      let halfArc = config.arc * RAD / 2;
+      const halfArc = config.arc * RAD / 2;
+      const targetArc = config.category === "turret" ? config.turretArc * RAD / 2 : halfArc;
+      const searchHeading = config.category === "turret" ? entity.heading + weapon.baseAngle : arcHeading;
       let target: CombatEntity | undefined;
       let targetDistance = Infinity;
       let targetAngle = Infinity;
-      const preferred = candidates.find(candidate => (candidate.id === weapon.targetEntityId || candidate.id === weapon.targetId) && this.isWeaponTarget(faction, candidate, config.targetLayers));
-      const ordered = preferred ? [preferred, ...candidates] : candidates;
+      const retained = lockTime ? candidates.find(candidate => candidate.id === weapon.targetEntityId) : undefined;
+      const ordered = [...new Set([retained, preferred, ...candidates])];
       for (const candidate of ordered) {
-        if (target && candidate.id === target.id) continue;
+        if (!candidate) continue;
         if (!this.isWeaponTarget(faction, candidate, config.targetLayers)) continue;
-        const range = distance(origin!, candidate);
-        const isJetRole = entity !== this.player && entity.configId?.startsWith("jet:");
-        const effectiveRange = entity !== this.player && entity.layer === "air"
-          ? Math.min(config.range, isJetRole ? 8.5 : 10)
-          : config.range;
-        if (range > effectiveRange) continue;
-        if (isJetRole && distance(entity, candidate) > 13.5) continue;
-        const bearing = Math.atan2(candidate.x - origin!.x, candidate.z - origin!.z);
-        if (config.category === "turret") {
-          const turretHalfArc = config.turretArc * RAD / 2;
-          if (Math.abs(angleDelta(bearing, entity.heading + weapon.baseAngle)) > turretHalfArc) continue;
-          const turn = clamp(angleDelta(bearing, weapon.heading), -config.turnRate * RAD * dt, config.turnRate * RAD * dt);
-          weapon.heading = angleDelta(weapon.heading + turn, 0);
-          origin = this.weaponMuzzle(entity, weapon, (config.count - 1) / 2);
-          if (!origin) continue;
-          arcHeading = Math.atan2(origin.direction.x, origin.direction.z);
-        }
+        const range = distance(origin, candidate);
+        if (range > config.range) continue;
+        const bearing = Math.atan2(candidate.x - origin.x, candidate.z - origin.z);
         const angle = Math.abs(angleDelta(bearing, arcHeading));
-        if (angle > halfArc) continue;
-        if (lockTime && candidate.id === weapon.targetEntityId) {
-          target = candidate;
-          targetDistance = range;
-          break;
-        }
-        if (angle > targetAngle || (angle === targetAngle && range >= targetDistance)) continue;
+        if (Math.abs(angleDelta(bearing, searchHeading)) > targetArc) continue;
+        const prioritized = candidate === retained || candidate === preferred;
+        if (!prioritized && (angle > targetAngle || (angle === targetAngle && range >= targetDistance))) continue;
         target = candidate;
         targetDistance = range;
         targetAngle = angle;
+        if (prioritized) break;
+      }
+      if (config.category === "turret" && target) {
+        const bearing = Math.atan2(target.x - origin.x, target.z - origin.z);
+        const turnLimit = config.turnRate * RAD * dt;
+        weapon.heading = angleDelta(weapon.heading + clamp(angleDelta(bearing, weapon.heading), -turnLimit, turnLimit), 0);
+        origin = this.weaponMuzzle(entity, weapon, (config.count - 1) / 2);
+        if (!origin) continue;
+        arcHeading = Math.atan2(origin.direction.x, origin.direction.z);
+        targetDistance = distance(origin, target);
+        const currentBearing = Math.atan2(target.x - origin.x, target.z - origin.z);
+        if (targetDistance > config.range || Math.abs(angleDelta(currentBearing, arcHeading)) > halfArc) target = undefined;
       }
       if (lockTime) {
         if (!target || (weapon.targetEntityId !== undefined && weapon.targetEntityId !== target.id && weapon.lockProgress > 0)) {
@@ -1329,22 +1274,21 @@ export class World {
             weapon.targetId = 0;
             weapon.targetEntityId = undefined;
           }
-          this.updateLockWarning(entity, weapon, origin!, 0);
+          this.updateLockWarning(entity, weapon, origin, 0);
           continue;
         }
         weapon.lockLost = false;
         weapon.targetEntityId = target.id;
         weapon.targetId = typeof target.id === "number" ? target.id : 0;
         if (weapon.cooldown > 0) {
-          this.updateLockWarning(entity, weapon, origin!, weapon.lockProgress);
+          this.updateLockWarning(entity, weapon, origin, weapon.lockProgress);
           continue;
         }
         weapon.lockProgress = Math.min(1, weapon.lockProgress + dt / lockTime);
-        this.updateLockWarning(entity, weapon, origin!, weapon.lockProgress);
+        this.updateLockWarning(entity, weapon, origin, weapon.lockProgress);
         if (weapon.lockProgress < 1) continue;
       }
       if (!target || weapon.cooldown > 0) continue;
-      if (entity !== this.player && entity.layer === "air" && this.player.boosting) continue;
       const { travelTimeFraction, maxLeadTime } = RULES.playerAimAssist;
       const lead = Math.min(maxLeadTime, targetDistance / config.speed * travelTimeFraction);
       const motion = target as Partial<Enemy>;
@@ -1358,12 +1302,12 @@ export class World {
         const spread = (index - (config.count - 1) / 2) * config.spread * RAD;
         const heading = arcHeading + clamp(angleDelta(bearing, arcHeading) + spread, -halfArc, halfArc);
         if (this.fireFromMount(entity, weapon, muzzle, heading,
-          player ? { ...config, damage: config.damage * player.stats.damage } : config,
-          lockTime && typeof target.id === "number" ? target.id : 0, index,
+          stats ? { ...config, damage: config.damage * stats.damage } : config,
+          target as Player | Enemy, index,
           config.homing ? "missile" : entity.layer === "air" ? "bullet" : "flak")) fired++;
       }
       if (!fired) continue;
-      weapon.cooldown = 1 / (config.fireRate * (player?.stats.fireRate ?? 1) * (part.health < part.maxHealth * .4 ? .65 : 1));
+      weapon.cooldown = 1 / (config.fireRate * (stats?.fireRate ?? 1) * (part.health < part.maxHealth * .4 ? .65 : 1));
       weapon.warning = entity.layer === "air" ? .35 : config.homing > 0 ? 1.3 : .8;
       if (entity !== this.player) {
         const enemy = entity as Enemy;
@@ -1384,7 +1328,8 @@ export class World {
   }
 
   private updateLockWarning(entity: Player | Enemy, weapon: RuntimeWeapon, muzzle: ReturnType<typeof localToWorld>, progress: number) {
-    if (entity === this.player || weapon.config.homing <= 0) return;
+    if (entity === this.player || entity.factionId === "player" || weapon.config.homing <= 0 ||
+        (weapon.targetEntityId !== this.player.id && weapon.warningTargetEntityId !== this.player.id)) return;
     const enemy = entity as Enemy;
     enemy.warning = Math.max(enemy.warning, progress > 0 ? .16 : 0);
     if (Math.abs(progress - (weapon.warningProgress ?? -1)) > .01 || weapon.warningTargetEntityId !== weapon.targetEntityId) {
@@ -1405,7 +1350,7 @@ export class World {
     const targetX = target.x;
     const targetZ = target.z;
     this.bombs.push({ x: targetX, z: targetZ, startX: muzzle.x, startZ: muzzle.z, startY: muzzle.y, age: 0,
-      weapon: weaponConfig, owner: entity === this.player ? "player" : "enemy", sourceId: entity.id });
+      weapon: weaponConfig, owner: entity.factionId === "player" ? "player" : "enemy", sourceId: entity.id });
     weapon.cooldown = 1 / Math.max(.1, weaponConfig.fireRate);
     this.emit({ type: "weapon_fired", time: this.elapsed, owner: entity === this.player ? "player" : "enemy", entityId: entity.id,
       anchorId: weapon.anchorId, snapshot: { position: { x: muzzle.x, y: muzzle.y, z: muzzle.z }, direction: { x: muzzle.direction.x, y: -1, z: muzzle.direction.z },
@@ -1418,7 +1363,7 @@ export class World {
     heading: number,
     config: WeaponConfig,
     team: "player" | "enemy",
-    targetId = 0,
+    targetId: Projectile["targetId"] = 0,
     kind?: Projectile["kind"],
     y = RULES.flightAltitude as number,
     vy = 0,
@@ -1469,13 +1414,13 @@ export class World {
     return weaponMuzzle(entity, this.actorPose(entity), weapon, index);
   }
   private fireFromMount(entity: Player | Enemy, weapon: RuntimeWeapon, muzzle: ReturnType<typeof localToWorld>,
-    heading: number, config: WeaponConfig, targetId: number, index: number, kind?: Projectile["kind"]) {
+    heading: number, config: WeaponConfig, actor: Player | Enemy, index: number, kind?: Projectile["kind"]) {
     const owner = entity === this.player ? "player" : "enemy";
-    const actor = targetId ? this.enemies.find((enemy) => enemy.id === targetId) : owner === "enemy" ? this.player : undefined;
-    const target = actor && this.actorPose(actor);
-    const attackDistance = target ? Math.max(3, Math.hypot(target.x - muzzle.x, target.z - muzzle.z)) : 1;
-    const vy = target && (entity.layer !== "air" || actor.layer !== "air") ? (target.y - muzzle.y) * config.speed / attackDistance : 0;
-    const projectile = this.shoot(muzzle.x, muzzle.z, heading, config, owner, targetId, kind, muzzle.y, vy);
+    const team = entity.factionId === "player" ? "player" : "enemy";
+    const target = this.actorPose(actor);
+    const attackDistance = Math.max(3, Math.hypot(target.x - muzzle.x, target.z - muzzle.z));
+    const vy = entity.layer !== "air" || actor.layer !== "air" ? (target.y - muzzle.y) * config.speed / attackDistance : 0;
+    const projectile = this.shoot(muzzle.x, muzzle.z, heading, config, team, config.homing ? actor.id : 0, kind, muzzle.y, vy);
     if (!projectile) return false;
     this.emit({
       type: "weapon_fired", time: this.elapsed, owner, entityId: entity.id, anchorId: weapon.anchorId,
@@ -1505,9 +1450,7 @@ export class World {
         continue;
       }
       if (v.homing && v.age < v.homingLife) {
-        const target = v.targetId
-          ? this.enemies.find((e) => e.id === v.targetId && this.isWeaponTarget(v.team, e, v.targetLayers))
-          : v.team === "enemy" ? p : undefined;
+        const target = this.actors.find(actor => actor.id === v.targetId && this.isWeaponTarget(v.team, actor, v.targetLayers));
         if (target) {
           const escort = v.escort && distance(target, p) > 35 ? 0.2 : 1;
           v.heading += clamp(
@@ -1521,67 +1464,35 @@ export class World {
       v.x += (Math.sin(v.heading) * v.speed + wind.x * 0.15) * dt;
       v.z += (Math.cos(v.heading) * v.speed + wind.z * 0.15) * dt;
       v.y += v.vy * dt;
-      if (v.team === "enemy") {
-        const contacts = [p, ...this.enemies].flatMap((actor) => {
-          if (!this.isWeaponTarget(v.team, actor, v.targetLayers)) return [];
-          const hit = hitCombatEntity(actor, v, actor.layer === "air" ? RULES.flightAltitude : this.actorPose(actor).y);
-          return hit ? [{ actor, hit }] : [];
-        }).sort((a, b) => a.hit.t - b.hit.t);
-        const contact = contacts[0];
-        if (contact) {
-          const { actor, hit } = contact;
-          const armor = hit.part?.kind === "armor" ? .65 : 1;
-          const penetration = v.armorPierce ?? 0;
-          const targetOwner = actor === p ? "player" : "enemy";
-          this.damageEntity(actor, hit.part, v.damage * (armor + (1 - armor) * penetration), hit.x, hit.z, v.kind,
-            targetOwner, this.projectileImpact(actor, v, hit));
-          if (actor !== p) {
-            const enemy = actor as Enemy;
-            enemy.burn = Math.max(enemy.burn, v.burn > 0 ? 3 : 0);
-            enemy.slow = Math.max(enemy.slow, v.slow);
-            enemy.armorBreak = Math.max(enemy.armorBreak, v.armorBreak);
-          }
-          if (v.explosion)
-            this.explode(hit.x, hit.z, v.explosion, v.damage * .5, v.targetLayers ?? ["air"], actor.id as number, actor.layer, "enemy");
-          v.hitIds.push(typeof actor.id === "number" ? actor.id : 0);
-          if (v.pierce-- > 0) continue;
-          if (v.bounce-- > 0) {
-            const normal = Math.atan2(hit.x - actor.x, hit.z - actor.z);
-            v.heading = 2 * normal - v.heading + Math.PI;
-            v.x = hit.x;
-            v.z = hit.z;
-            continue;
-          }
-          v.active = false;
-        }
-      } else {
-        const contacts = this.enemies.flatMap((e) => {
-          if (!this.isWeaponTarget(v.team, e, v.targetLayers) || v.hitIds.includes(e.id)) return [];
-          const hit = hitCombatEntity(e, v, e.layer === "air" ? RULES.flightAltitude : undefined);
-          return hit ? [{ e, hit }] : [];
-        }).sort((a, b) => a.hit.t - b.hit.t || a.e.id - b.e.id);
-        for (const { e, hit } of contacts) {
-          if (e.health <= 0) continue;
-          const armor = hit.part?.kind === "armor" ? .65 : 1;
-          const penetration = v.armorPierce ?? 0;
-          this.damageEntity(e, hit.part, v.damage * (armor + (1 - armor) * penetration), hit.x, hit.z, "player", "enemy", this.projectileImpact(e, v, hit));
-          v.hitIds.push(e.id);
-          e.burn = Math.max(e.burn, v.burn > 0 ? 3 : 0);
-          e.slow = Math.max(e.slow, v.slow);
-          e.armorBreak = Math.max(e.armorBreak, v.armorBreak);
-          if (v.explosion)
-            this.explode(hit.x, hit.z, v.explosion, v.damage * 0.5, v.targetLayers ?? ["air"], e.id, e.layer);
-          if (v.pierce-- > 0) continue;
-          if (v.bounce-- > 0) {
-            const normal = Math.atan2(hit.x - e.x, hit.z - e.z);
-            v.heading = 2 * normal - v.heading + Math.PI;
-            v.x = hit.x;
-            v.z = hit.z;
-            break;
-          }
-          v.active = false;
+      const contacts = this.actors.flatMap(candidate => {
+        if (!this.isWeaponTarget(v.team, candidate, v.targetLayers) || v.hitIds.includes(candidate.id)) return [];
+        const actor = candidate as Player | Enemy;
+        const hit = hitCombatEntity(actor, v, this.actorPose(actor).y);
+        return hit ? [{ actor, hit }] : [];
+      }).sort((a, b) => a.hit.t - b.hit.t);
+      for (const { actor, hit } of contacts) {
+        if (actor.health <= 0) continue;
+        const armor = hit.part?.kind === "armor" ? .65 : 1;
+        const penetration = v.armorPierce ?? 0;
+        const damage = v.damage * (armor + (1 - armor) * penetration);
+        this.damageEntity(actor, hit.part, damage, hit.x, hit.z, v.kind,
+          actor === p ? "player" : "enemy", this.projectileImpact(actor, v, hit));
+        v.hitIds.push(actor.id);
+        actor.burn = Math.max(actor.burn, v.burn > 0 ? 3 : 0);
+        actor.slow = Math.max(actor.slow, v.slow);
+        actor.armorBreak = Math.max(actor.armorBreak, v.armorBreak);
+        if (v.explosion)
+          this.explode(hit.x, hit.z, v.explosion, v.damage * .5, v.targetLayers ?? ["air"], actor.id, actor.layer, v.team);
+        if (v.pierce-- > 0) continue;
+        if (v.bounce-- > 0) {
+          const normal = Math.atan2(hit.x - actor.x, hit.z - actor.z);
+          v.heading = 2 * normal - v.heading + Math.PI;
+          v.x = hit.x;
+          v.z = hit.z;
           break;
         }
+        v.active = false;
+        break;
       }
     }
   }
@@ -1626,6 +1537,15 @@ export class World {
     }
     return best;
   }
+  private updateDamageEffects(entity: Player | Enemy, dt: number) {
+    if (entity.burn > 0) {
+      entity.burn = Math.max(0, entity.burn - dt);
+      this.damageEntity(entity, undefined, dt * 12, entity.x, entity.z, "fire",
+        entity === this.player ? "player" : "enemy", this.impactSnapshot(entity, entity.x, entity.z, "fire"));
+    }
+    entity.slow = Math.max(0, entity.slow - dt);
+    entity.armorBreak = Math.max(0, entity.armorBreak - dt);
+  }
   private damageEntity(
     entity: Player | Enemy,
     part: Part | undefined,
@@ -1638,13 +1558,23 @@ export class World {
   ) {
     if (entity.health <= 0) return;
     if (owner === "player" && this.player.invulnerable > 0) return;
-    const damage = amount * (owner === "enemy" && "armorBreak" in entity && entity.armorBreak > 0 ? 1.25 : 1);
+    const weapon = entity.layer === "air" && snapshot.weaponId ? WEAPONS[snapshot.weaponId] : undefined;
+    const vital = Boolean(weapon && snapshot.contact && part && !part.disabled && !part.destroyed &&
+      (part.role ?? part.kind) === "engine");
+    const critical = Boolean(weapon?.criticalChance && this.criticalRandom.next() < weapon.criticalChance);
+    const bonus = (vital ? 0.5 : 0) + (critical ? weapon?.criticalBonus ?? 0 : 0);
+    const damage = amount * (entity.armorBreak > 0 ? 1.25 : 1) * (1 + bonus);
     const { appliedDamage, damagedParts, transitions, destroyed } = applyPartDamage(entity, part, damage);
     if (!appliedDamage) return;
     const era = combatantById(entity.configId ?? "")?.era ?? this.era;
     snapshot = { ...snapshot, actorPose: snapshot.actorPose ?? this.actorPose(entity),
       surface: entity.layer === "air" && (era === "pioneer" || era === "ww1") ? "fabric" : "metal",
-      damagedParts };
+      damagedParts,
+      aircraftHit: entity.layer === "air" ? {
+        maxHealth: entity.maxHealth, vital, critical,
+        disabled: transitions.filter(({ state }) => state === "disabled" || state === "destroyed")
+          .map(({ part }) => ({ x: part.x, z: part.z })),
+      } : undefined };
     for (const { part, state } of transitions) {
       if (state !== "disabled" && state !== "destroyed") continue;
       const anchor = localToWorld(this.actorPose(entity), partAnchor(part));
@@ -1803,7 +1733,7 @@ export class World {
     radius: number,
     damage: number,
     layers: readonly TargetLayer[],
-    exclude = 0,
+    exclude: number | string = 0,
     layer = layers[0],
     owner: "player" | "enemy" = "player",
   ) {
@@ -1817,14 +1747,13 @@ export class World {
       layer !== "air" ? isWater(x,z,this.terrainSeed) ? "water" : "ground" : undefined,
     );
     let hits = 0;
-    const targets: CombatEntity[] = owner === "player" ? this.enemies : [this.player, ...this.enemies];
-    for (const e of targets) {
+    for (const e of this.actors) {
       const d = Math.hypot(e.x - x, e.z - z);
       if (
         this.isWeaponTarget(owner, e, [...layers]) &&
         e.id !== exclude &&
         layers.includes(e.layer) &&
-        d <= radius + ((e as Enemy).radius ?? 0)
+        d <= radius + (combatantById(e.configId ?? "")?.combat.collisionRadius ?? 0)
       ) {
         const amount = damage * Math.max(0.3, 1 - d / (radius * 1.42));
         if (e === this.player) this.damageEntity(this.player, this.impactPart(this.player, x, z), amount, x, z, "explosive", "player");
@@ -2023,10 +1952,11 @@ export class World {
       parts: this.player.parts,
       weapons: this.player.weapons,
       shopTier: this.waveEconomyEnabled ? this.shopTier : 4,
-    }, this.player.frame.geometryProfile === "fokkerDr1" ? FOKKER_UPGRADES :
-      this.player.frame.geometryProfile === "ho229V2" ? HO229_UPGRADES : UPGRADES);
+    }, this.aircraftRefits(this.player.frame));
   }
-  private refitWeapon(id: string) { return refitWeaponForEra(id, this.refitEra); }
+  private aircraftRefits(frame: Airframe) {
+    return frame.geometryProfile === "fokkerDr1" ? FOKKER_UPGRADES : frame.geometryProfile === "ho229V2" ? HO229_UPGRADES : UPGRADES;
+  }
   private upgradeWeight(u: Upgrade) {
     let w = u.rarity === "common" ? 5 : u.rarity === "rare" ? 2 : 0.7;
     if (this.player.upgrades.includes("right_engine") && u.id === "left_engine")
@@ -2189,7 +2119,7 @@ export class World {
   installUpgrade(u: Upgrade) {
     this.applyRefit(this.player, this.refitLayout, u);
   }
-  private applyRefit(p: Player, layout: RefitLayout, u: Upgrade) {
+  private applyRefit(p: Player, layout: RefitLayout, u: Upgrade, era = this.refitEra) {
     p.upgrades.push(u.id);
     if (u.id === "twin_mount") {
       const weapon = p.weapons.find((candidate) =>
@@ -2286,7 +2216,7 @@ export class World {
       if (id === "lock_missile" && p.weapons.some(weapon => weapon.config.lockTime > 0)) return;
       const part = u.wingBay ? newlyAdded.find(p => p.role === "gun") : newlyAdded[Math.min(i, newlyAdded.length - 1)];
       if (!part || part.destroyed) return;
-      const baseWeapon = this.refitWeapon(id);
+      const baseWeapon = refitWeaponForEra(id, era);
       const c = u.id === "nose_cannon"
         ? { ...baseWeapon, damage: baseWeapon.damage * 1.55, pierce: 1 }
         : baseWeapon;
@@ -2385,18 +2315,20 @@ export class World {
             life: bomb.weapon.duration,
             dps: bomb.weapon.burn,
             owner: bomb.owner,
+            targetLayers: bomb.weapon.targetLayers,
           });
       }
     }
     this.bombs = this.bombs.filter((b) => b.age < RULES.bombFallTime);
     for (const fire of this.fires) {
       fire.life -= dt;
-      if (fire.owner === "enemy") {
-        if (distance(this.player, fire) < fire.radius)
-          this.damageEntity(this.player, this.impactPart(this.player, fire.x, fire.z), fire.dps * dt, fire.x, fire.z, "fire", "player");
-      } else for (const e of this.enemies)
-        if (e.factionId !== "player" && e.layer !== "air" && distance(e, fire) < fire.radius)
-          this.damageEnemy(e, fire.dps * dt, fire.x, fire.z, "fire");
+      for (const target of this.actors) {
+        if (!this.isWeaponTarget(fire.owner ?? "player", target, fire.targetLayers ?? ["ground", "water"]) ||
+            distance(target, fire) >= fire.radius) continue;
+        const actor = target as Player | Enemy;
+        this.damageEntity(actor, this.impactPart(actor, fire.x, fire.z), fire.dps * dt, fire.x, fire.z, "fire",
+          actor === this.player ? "player" : "enemy", this.impactSnapshot(actor, fire.x, fire.z, "fire"));
+      }
     }
     this.fires = this.fires.filter((f) => f.life > 0);
   }

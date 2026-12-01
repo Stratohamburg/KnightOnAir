@@ -4,7 +4,7 @@ import { hoLength, hoSpan } from "./ho229V2Sheet";
 
 export type EraId = "pioneer" | "ww1" | "ww2" | "jet";
 export type AirframeShape = "plane" | "floatplane" | "flyingBoat" | "airship";
-export type AircraftGeometryProfileId = "fokkerDr1" | "ho229V2" | "spitfireVb" | "zero21" | "pioneerReview";
+export type AircraftGeometryProfileId = "fokkerDr1" | "ho229V2" | "spitfireVb" | "zero21" | "pioneerReview" | "meteorF3" | "vampireFb5";
 
 export type ModelPoint = readonly [x: number, y: number, z: number];
 export interface PioneerLayout {

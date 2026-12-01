@@ -17,6 +17,7 @@ import {
 import { SaveStore } from "../src/services/Save";
 import { World } from "../src/simulation/World";
 import { AIRCRAFT_LIVERIES, DR1_LIVERY_IDS, aircraftLivery } from "../src/data/aircraftLiveries";
+import { REFERENCE_JETS } from "../src/data/referenceJetParts";
 
 describe("configuration v3", () => {
   it.each([
@@ -167,7 +168,7 @@ describe("configuration v3", () => {
     expect(CONFIG_DIAGNOSTICS).toEqual([]);
     expect(AIRFRAMES).toHaveLength(14);
     expect(new Set(AIRFRAMES.map(frame => frame.id)).size).toBe(AIRFRAMES.length);
-    expect(Object.keys(COMBATANT_CONFIGS)).toHaveLength(AIRFRAMES.length + Object.keys(NPC_PROFILES).length);
+    expect(Object.keys(COMBATANT_CONFIGS)).toHaveLength(AIRFRAMES.length + Object.keys(REFERENCE_JETS).length + Object.keys(NPC_PROFILES).length);
     for (const frame of AIRFRAMES) {
       const config = COMBATANT_CONFIGS[frame.id];
       expect(config.parts.some((part) => part.role === "body")).toBe(true);

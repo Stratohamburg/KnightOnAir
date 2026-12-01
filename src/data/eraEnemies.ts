@@ -51,7 +51,7 @@ export const ERA_ENEMIES: readonly EraEnemy[] = [
   ["jet", "interceptor", "高速截击机", "hunter", "intercept", "skirmish", 70.0, 12.5, 131.0, 32, 4, "jet_autocannon", "meteor_18"],
   ["jet", "striker", "俯冲攻击机", "striker", "dive", "skirmish", 80.0, 6.8, 60.0, 40, 4, "jet_autocannon", "vampire-fb5"],
   ["jet", "bomber", "喷气轰炸机", "bomber", "crossing", "pressure", 130.0, 4.8, 35.0, 55, 6, "jet_autocannon", "vampire-fb5"],
-  ["jet", "jet_bomber", "高速掠袭机", "bomber", "crossing", "pressure", 260.0, 10.5, 55.0, 150, 18, "jet_autocannon", "vampire-fb5"],
+  ["jet", "jet_bomber", "高速掠袭机", "bomber", "crossing", "pressure", 260.0, 10.5, 55.0, 150, 18, "jet_autocannon", "meteor_18"],
   ["jet", "escort", "喷气护卫机", "escort", "escort", "pressure", 45.0, 6.8, 85.0, 28, 3, "jet_autocannon", "vampire-fb5"],
   ["jet", "recon_balloon", "空中靶球", "scout", "patrol", "intro", 58.0, 0.5, 18.0, 12, 3, null],
   ["jet", "ace", "王牌飞行员", "hunter", "intercept", "elite", 220.0, 13.9, 161.0, 180, 20, "jet_heavy_cannon", "meteor_18"],
