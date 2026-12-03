@@ -2,6 +2,9 @@ import type { EraId } from "./aircrafts";
 
 export type TargetLayer = "air" | "ground" | "water";
 export interface WeaponConfig {
+  /** Optional mechanisms for automatic mounts. Heat values are fractions of capacity. */
+  magazine?: { capacity: number; reloadSeconds: number };
+  thermal?: { perRound: number; coolingPerSecond: number; resumeAt: number };
   criticalChance?: number;
   criticalBonus?: number;
   effectId?: string;

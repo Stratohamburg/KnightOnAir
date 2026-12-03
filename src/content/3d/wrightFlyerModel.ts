@@ -1,17 +1,11 @@
+import { pioneerWings } from "../../data/pioneerWingStations";
 import { PioneerAssembly, sides, wingId, type Rib, type Point3, wood, iron, cable } from "./pioneerAssembly";
 const body = "center_body",
   tail = "tail",
   engine = "engine_0";
 export function flyer(a: PioneerAssembly) {
   // Engler plan, Kelley plates 1–2. Datum halfway between canard and rudder.
-  const ribs: Rib[] = [
-    [0, 0.75, -1.23, 0],
-    [2.96, 0.75, -1.21, -0.04],
-    [4.96, 0.75, -1.17, -0.14],
-    [5.65, 0.75, -1.03, -0.21],
-    [5.96, 0.72, -0.78, -0.235],
-    [6.145, 0.45, -0.26, -0.25],
-  ];
+  const ribs: Rib[] = pioneerWings.reference_wright_flyer_1903!.ribs;
   for (const s of sides) {
     const part = wingId(s);
     for (const y of [-0.8, 1.08])

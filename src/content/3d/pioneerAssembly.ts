@@ -1,5 +1,7 @@
+import { installedWingBays, placedWing, wingRefitProfile } from "../../simulation/WingRefit";
 import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
+import { ribAt, type SurfaceRib } from "../../data/pistonFighterSheets";
 import type { AircraftModelContext } from "./aircraftModels";
 
 export type Point3 = [x: number, y: number, z: number];
@@ -49,7 +51,29 @@ export class PioneerAssembly {
   private skinGroups = new Set<string>();
   private counts = new Map<string, number>();
   private sheets = new Map<string, THREE.Group>();
-  constructor(private ctx: AircraftModelContext) {}
+  private wingLayouts = new Map<string, ReturnType<typeof placedWing>>();
+  constructor(private ctx: AircraftModelContext) {
+    const profile = wingRefitProfile(ctx.frame.id);
+    if (!profile) return;
+    for (const side of sides) {
+      const bays = installedWingBays(ctx.actor.parts, -side);
+      if (bays.length) this.wingLayouts.set(wingId(side), placedWing(profile,bays));
+    }
+  }
+
+  private shiftFitting(part: string, p: Point3): Point3 {
+    const layout = this.wingLayouts.get(part);
+    if (!layout) return p;
+    // Upper and lower attachment ends of interplane struts can move independently.
+    const profile = wingRefitProfile(this.ctx.frame.id)!;
+    if (profile.upper && !profile.coupled) {
+      const lower = ribAt(profile.ribs,Math.abs(p[0]))[3];
+      const upper = ribAt(profile.upper,Math.abs(p[0]))[3];
+      if (Math.abs(p[1]-upper) < Math.abs(p[1]-lower)) return p;
+    }
+    const dx = layout.displacement(Math.abs(p[0]));
+    return [p[0]+Math.sign(p[0])*dx,p[1]+layout.rise*dx,p[2]+layout.sweep*dx];
+  }
 
   private sheet(part: string) {
     const owner = this.ctx.actor.parts.find(candidate => candidate.id === part)!;
@@ -85,7 +109,8 @@ export class PioneerAssembly {
   finish() {
     for (const [key, { part, finish, group, shapes }] of this.batches) {
       const { owner, sheet, material } = this.sheet(part);
-      const geometry = this.ctx.geometry(this.ctx.frame.id + "/" + key, () => {
+      const layout = this.wingLayouts.get(part) ?? [...this.wingLayouts.values()].find(l => l.panels.some(p => p.part.id === part));
+      const geometry = this.ctx.geometry(this.ctx.frame.id + "/" + key + (layout ? "/" + layout.panels.map(p=>p.section[1][0]).join(",") : ""), () => {
         const pieces = shapes.map((create) => {
           let piece = create();
           if (piece.index) {
@@ -111,6 +136,8 @@ export class PioneerAssembly {
     }
   }
   rod(part: string, a: Point3, b: Point3, radius = 0.037, finish = wood, group = "struts") {
+    a = this.shiftFitting(part,a);
+    b = this.shiftFitting(part,b);
     if (group === "outer-post") this.mark(part, group, "protrusion", a[1] > b[1] ? a : b);
     this.add(part, group, finish, () => {
       const start = new THREE.Vector3(...a),
@@ -133,7 +160,7 @@ export class PioneerAssembly {
     this.add(part, group, finish, () => new THREE.SphereGeometry(1, 14, 10).scale(...radii).translate(...center));
   }
   protrusion(part: string, name: string, point: Point3) {
-    this.mark(part, name, "protrusion", point);
+    this.mark(part, name, "protrusion", this.shiftFitting(part, point));
   }
   wing(
     part: string,
@@ -143,11 +170,32 @@ export class PioneerAssembly {
     camber = 0.045,
     incidence = 0.045,
     thickness = 0.023,
+    resolved: "inboard" | "bay" | "terminal" | undefined = undefined,
   ) {
+    const layout = !resolved && this.wingLayouts.get(part);
+    if (layout) {
+      const profile = wingRefitProfile(this.ctx.frame.id)!;
+      const base = profile.ribs[0];
+      const isCell = this.ctx.frame.id === "reference_santos_14bis";
+      const offset = ribs[0][3]-base[3];
+      if (ribs[0][0] === base[0] && ribs[0][1] === base[1] && (Math.abs(offset)<1e-6 || isCell)) {
+        const draw = (id: string, rows: SurfaceRib[], role: "inboard" | "bay" | "terminal") => {
+          if (rows.length < 2) return;
+          this.wing(id,side,rows.map(([x,f,b,y]) => [x,f,b,y+offset]),group,camber,incidence,thickness,role);
+        };
+        draw(part,layout.inboard,"inboard");
+        for (const panel of layout.panels) draw(panel.part.id,panel.section,"bay");
+        draw(part,layout.outboard,"terminal");
+        return;
+      }
+      if (isCell && group === "outer-cell-aileron") {
+        ribs = ribs.map(([x,f,b,y]) => { const [sx,sf,sb,sy] = layout.shift([x,f,b,y,y]); return [sx,sf,sb,sy]; });
+      }
+    }
     this.skinGroups.add([part, group, linen].join("/"));
     const [span, fore, aft, height] = ribs.reduce((outer, rib) => rib[0] > outer[0] ? rib : outer);
     const tip: Point3 = [side*span, height-(fore-aft)*incidence, aft];
-    this.mark(part, group, part === "tail" || part === "nose" ? "tailTip" : group === "outer-cell-aileron" ? "protrusion" : "wingTip", tip);
+    if (!resolved || resolved === "terminal") this.mark(part, group, part === "tail" || part === "nose" ? "tailTip" : group === "outer-cell-aileron" ? "protrusion" : "wingTip", tip);
     const atSpan = (fraction: number) => {
       const x = ribs[0][0] + (span-ribs[0][0])*fraction;
       const end = ribs.findIndex(rib => rib[0] >= x);
@@ -191,6 +239,14 @@ export class PioneerAssembly {
     );
   }
   fin(part: string, x: number, outline: [z: number, y: number][], group = "rudder", depth = 0.04) {
+    if (group === "cell-vertical-skins") {
+      const layout = this.wingLayouts.get(part);
+      if (layout) {
+        const dx = layout.displacement(Math.abs(x));
+        x += Math.sign(x)*dx;
+        outline = outline.map(([z,y]) => [z+layout.sweep*dx,y+layout.rise*dx]);
+      }
+    }
     this.skinGroups.add([part, group, linen].join("/"));
     const [z, y] = outline.reduce((top, p) => p[1] > top[1] || (p[1] === top[1] && p[0] < top[0]) ? p : top);
     this.mark(part, group, "protrusion", [x, y, z]);
@@ -248,7 +304,7 @@ export class PioneerAssembly {
     });
   }
   wheel(part: string, center: Point3, r: number) {
-    const [x, y, z] = center;
+    const [x, y, z] = this.shiftFitting(part,center);
     this.add(part, "rims", cable, () =>
       new THREE.TorusGeometry(r * 0.91, r * 0.09, 6, 20).rotateY(Math.PI / 2).translate(x, y, z),
     );
@@ -257,7 +313,7 @@ export class PioneerAssembly {
       this.rod(
         part,
         center,
-        [x, y + r * 0.91 * Math.cos(angle), z + r * 0.91 * Math.sin(angle)],
+        [center[0], center[1] + r * 0.91 * Math.cos(angle), center[2] + r * 0.91 * Math.sin(angle)],
         Math.max(0.009, r * 0.037),
         iron,
         "spokes",
@@ -321,7 +377,7 @@ export class PioneerAssembly {
         const a: Point3 = [side * low, bottom, z],
           b: Point3 = [side * high, top, z + stagger];
         this.rod(part, a, b);
-        this.mark(part, "interplane-post", "protrusion", b);
+        this.mark(part, "interplane-post", "protrusion", this.shiftFitting(part,b));
         if (prev) {
           this.wire(part, prev[0], b);
           this.wire(part, prev[1], a);

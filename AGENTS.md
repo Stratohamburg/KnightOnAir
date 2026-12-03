@@ -2,7 +2,7 @@
 
 Read [README.md](README.md) and [docs/README.md](docs/README.md) for product overview, target platform, and design index before planning or modifying features.
 
-In Codex, run OpenSpec from the repository root as `node node_modules/@fission-ai/openspec/bin/openspec.js <args>`. Use this entry point for the `openspec` commands in repository skills and pass their arguments as written. Install the repository dependencies with `npm install` if the local CLI is missing.
+Run the globally installed `openspec` command from the repository root. Pass the arguments in the repository skills as written.
 
 When analyzing, tuning, or verifying combat, read the [air combat experience](docs/GAMEPLAY_DESIGN.md#空战体验) and the relevant OpenSpec scenarios. Use the intended player experience to identify related gaps in the same encounter, even when the report names a single symptom. For air combat, verify the aircraft and player input in question, then check how the two pilots gain or lose an advantage. Report related findings and keep edits within the requested scope.
 

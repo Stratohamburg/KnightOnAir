@@ -124,13 +124,15 @@ function wingVolume(rows: HoSection[], hinge?: Hinge, moving = false, pockets: E
         return v;
       };
       const samples = fractions.map(t => ({ t, lip: false }));
-      samples.push({ t: tWall, lip: true }, { t: tWall, lip: false },
-        { t: tExit, lip: false }, { t: lerp(tWall, tEnd, .5), lip: false }, { t: tEnd, lip: false });
+      // Keep the same vertex count for the loft, but collapse pocket-only
+      // samples onto a native rib vertex beyond the shoulder.
+      const pocketRows = lateral < 1.3 ? [tWall,tWall,tExit,lerp(tWall,tEnd,.5),tEnd] : [0,0,0,0,0];
+      samples.push(...pocketRows.map((t,i)=>({t,lip:i===0})));
       samples.sort((a, b) => a.t - b.t || Number(b.lip) - Number(a.lip));
       deck = samples.map(s => s.lip ? point(s.t, topSkin) : bed(s.t));
       belly = fractions.slice().reverse().map(t => {
         const v = point(t, lowerSkin);
-        if (t >= tWall) v[1] = Math.min(v[1], bed(t)[1] - (1 - t) * hoUnit);
+        if (lateral < 1.3 && t >= tWall) v[1] = Math.min(v[1], bed(t)[1] - (1 - t) * hoUnit);
         return v;
       });
     }

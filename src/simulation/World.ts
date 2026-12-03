@@ -1,3 +1,4 @@
+import { wingRefitProfile, applyWingRefit } from "./WingRefit";
 import { applyHoPanelLayout } from "./Ho229Layout";
 import { RULES } from "../data/config";
 import {
@@ -31,6 +32,7 @@ import { Telemetry } from "../services/Telemetry";
 import { WindField } from "./WindField";
 import { SortieEnvironment } from "./SortieEnvironment";
 import { configuredFlight, integrateAirActor } from "./FlightDynamics";
+import { advanceWeaponCycle, recordRoundsFired } from "./WeaponCycle";
 import { addConfiguredWeapon, aircraftPreviewFire, configuredParts, createAirframeActor, weaponMountActive, weaponMuzzle } from "./AirframeActor";
 import { localToWorld, mountOffset, partAnchor, type ActorPose } from "../content/3d/anchors";
 import {
@@ -51,6 +53,7 @@ import { partFromRecipe, refreshAirframeSilhouette } from "./parts";
 import { applyCenterlineLayout, defaultTopology, lineExtension, mountForPart, mountForUpgrade } from "./CenterlineLayout";
 import { isUpgradeEligible, legalUpgrades, refitWeaponForEra } from "./RefitRules";
 import { ELITE_CHEST_REWARDS, WAVE_CONFIGS, shopTierForCompletedWave, waveConfig, type ShopTier } from "../data/waves";
+import { combatSortieForEra, validateCombatSorties, type FormationRole, type SortieMode, type CombatSortieConfig } from "../data/combatSorties";
 import {
   NO_INPUT,
   type CombatEntity,
@@ -92,6 +95,8 @@ interface WorldOptions {
   mission?: CampaignMission;
   waveEconomy?: boolean;
   endless?: boolean;
+  sortieMode?: SortieMode;
+  combatSortie?: CombatSortieConfig;
   contactDamage?: { enabled?: boolean; player?: number; enemy?: number; protection?: number };
 }
 
@@ -119,6 +124,11 @@ export class World {
   private boundaryTurn?: Intent["continuousTurn"];
   private readonly replayControllers = new Map<number, { profile: NpcProfile; controller: NetworkController }>();
   private readonly waveEconomyEnabled: boolean;
+  private readonly legacyWaveEconomy: boolean;
+  readonly sortieMode: SortieMode;
+  private readonly combatSortie?: CombatSortieConfig;
+  private readonly combatScheduled = new Set<string>();
+  private shopSession = false;
   private readonly endless: boolean;
   private readonly contactDamage: { enabled: boolean; player: number; enemy: number; protection: number };
   private readonly contactCooldowns = new Map<string, number>();
@@ -126,7 +136,7 @@ export class World {
   private readonly rewardedEnemyIds = new Set<number>();
   private nextChestId = 1;
   private settlementCommitted = false;
-  private pendingSpawns: { kind: string; bearing: number; expires: number }[] = [];
+  private pendingSpawns: { kind: string; bearing: number; expires: number; role?: FormationRole; batchId?: string }[] = [];
   isSpawnVisible?: (x: number, y: number, z: number, radius: number) => boolean;
   enemies: Enemy[] = [];
   readonly actors: CombatEntity[] = [];
@@ -235,7 +245,15 @@ export class World {
     // The constructor remains backwards compatible for simulation callers.
     // The application opts into the wave economy explicitly, while missions
     // and showroom worlds continue to use their existing lifecycle.
-    this.waveEconomyEnabled = options.waveEconomy ?? false;
+    this.legacyWaveEconomy = options.sortieMode === undefined && options.waveEconomy === true;
+    this.sortieMode = options.sortieMode ?? (options.mission ? "tutorial" : "patrol");
+    this.combatSortie = options.combatSortie ?? (this.sortieMode === "combat" ? combatSortieForEra(options.missionEra ?? missionEraOf(frame)) : undefined);
+    if (this.sortieMode === "combat" && !this.combatSortie) throw new Error(`missing continuous combat sortie for ${options.missionEra ?? missionEraOf(frame)}`);
+    if (this.combatSortie) {
+      const issues = validateCombatSorties([this.combatSortie]);
+      if (issues.length) throw new Error(issues.join("\n"));
+    }
+    this.waveEconomyEnabled = options.waveEconomy ?? this.sortieMode === "combat";
     this.endless = options.endless ?? false;
     this.contactDamage = {
       enabled: options.contactDamage?.enabled ?? true,
@@ -268,7 +286,7 @@ export class World {
     this.refitEra = missionEraOf(frame);
     this.era = options.mission?.era ?? options.missionEra ?? this.refitEra;
     this.refitLayout = { wingspan: frame.wingspan, length: frame.length };
-    this.notice = ERAS[this.era].label + " · " + (this.mission?.mission.name ?? ERAS[this.era].mission);
+    this.notice = ERAS[this.era].label + " · " + (this.mission?.mission.name ?? (this.sortieMode === "combat" ? "正式副本" : ERAS[this.era].mission));
     this.supplyEnabled = options.supply ?? options.director !== false;
     this.seed = seed;
     this.random = new Random(seed);
@@ -311,7 +329,7 @@ export class World {
     this.telemetry.record(0, "session_start", { frame: frame.id, seed });
     this.updateMissionEncounters(true);
     // First encounter approaches from beyond the viewport; the opening coins teach steering.
-    if (!options.showroom && !this.mission) ERAS[this.era].opening.forEach((kind, index) => {
+    if (!options.showroom && !this.mission && this.sortieMode !== "combat") ERAS[this.era].opening.forEach((kind, index) => {
       if (options.director === false) this.spawnEnemy(kind, index ? 4 : -4, index ? 46 : 38);
       else this.requestSpawn(kind, index ? .09 : -.10);
     });
@@ -363,6 +381,12 @@ export class World {
     } else if (player.frame.geometryProfile === "ho229V2") {
       applyHoPanelLayout(player.parts, statWingspan);
       player.stats.wingspan = statWingspan + lineExtension(player.parts, "left-wing-0") + lineExtension(player.parts, "right-wing-0");
+    } else if (wingRefitProfile(player.frame.id)) {
+      const profile = wingRefitProfile(player.frame.id)!;
+      const mainTip = profile.ribs.at(-1)![0];
+      const fixedTip = profile.coupled ? 0 : profile.upper?.at(-1)?.[0] ?? 0;
+      const extent = (hand: string) => Math.max(fixedTip, mainTip + lineExtension(player.parts, hand + "-wing-0"));
+      player.stats.wingspan = statWingspan + extent("left") + extent("right") - 2*Math.max(mainTip,fixedTip);
     } else player.stats.wingspan = statWingspan + wingExtension;
     player.stats.length = statLength + structuralLength;
   }
@@ -447,10 +471,16 @@ export class World {
     return this.waveState.pendingPickupCoins;
   }
   get shopOpen() {
-    return this.waveEconomyEnabled && this.phase === "upgrade" && this.waveState.completedWaves > 0;
+    return this.waveEconomyEnabled && this.phase === "upgrade" && this.shopSession;
   }
   get usesWaveEconomy() {
     return this.waveEconomyEnabled;
+  }
+  get combatSortieConfig() {
+    return this.combatSortie;
+  }
+  get pendingCombatSpawns() {
+    return this.pendingSpawns.filter((request) => request.expires >= this.elapsed).map((request) => ({ ...request }));
   }
   get waveConfig() {
     return waveConfig(this.waveState.wave);
@@ -597,14 +627,7 @@ export class World {
   }
   private completeWave() {
     if (!this.waveEconomyEnabled || !["battle", "bombing"].includes(this.phase)) return;
-    const config = this.waveConfig;
     this.recoverUncollectedCoins();
-    this.enemies = this.enemies.filter((enemy) => {
-      const profile = this.replayControllers.get(enemy.id)?.profile ?? npcProfileById(enemy.kind, this.era);
-      const keep = profile?.elite === true && config.boss && enemy.health > 0;
-      return keep;
-    });
-    this.syncActorCollection();
     this.waveState.completedWaves = Math.max(this.waveState.completedWaves, this.wave);
     this.waveState.shopTier = shopTierForCompletedWave(this.waveState.completedWaves);
     this.emit({ type: "wave_completed", time: this.elapsed, wave: this.wave, shopTier: this.shopTier, recoveredCoins: this.waveState.pendingRecoveryCoins });
@@ -613,13 +636,37 @@ export class World {
       this.emit({ type: "shop_tier_unlocked", time: this.elapsed, tier: this.shopTier, wave: this.wave });
     this.waveState.rerollsThisWave = 0;
     this.waveWarningSent = false;
-    const resume = this.phase as "battle" | "bombing";
-    this.upgradeMode = this.resumePhase = resume;
-    this.phase = "upgrade";
-    this.clock.timeScale = 0;
+    if (this.legacyWaveEconomy) {
+      const config = this.waveConfig;
+      this.enemies = this.enemies.filter((enemy) => {
+        const profile = this.replayControllers.get(enemy.id)?.profile ?? npcProfileById(enemy.kind, this.era);
+        return profile?.elite === true && config.boss && enemy.health > 0;
+      });
+      this.syncActorCollection();
+      this.shopSession = true;
+      this.upgradeMode = this.resumePhase = this.phase as "battle" | "bombing";
+      this.phase = "upgrade";
+      this.clock.timeScale = 0;
+      this.choices = [];
+      this.clearUpgradeSelection();
+      this.rollUpgradeChoices(this.legalUpgradeOptions);
+      return;
+    }
+    if (this.wave >= WAVE_CONFIGS.length && !this.endless && this.sortieMode === "patrol" && this.waveState.bossDefeated) {
+      this.end("victory", "完成全部波次");
+      return;
+    }
+    if (this.wave < WAVE_CONFIGS.length || this.endless) this.waveState.wave += 1;
+    const next = waveConfig(this.waveState.wave);
+    this.waveState.elapsed = 0;
+    this.waveState.duration = next.duration;
+    this.waveState.bossDefeated = false;
+    this.waveState.pendingRecoveryCoins = 0;
+    this.waveState.pendingPickupCoins = 0;
+    this.emit({ type: "intermission_closed", time: this.elapsed, wave: this.wave });
+    this.emit({ type: "wave_started", time: this.elapsed, wave: this.wave, duration: next.duration, shopTier: this.shopTier, boss: next.boss });
     this.choices = [];
     this.clearUpgradeSelection();
-    this.rollUpgradeChoices(this.legalUpgradeOptions);
   }
   private recoverUncollectedCoins() {
     let recovered = 0;
@@ -638,6 +685,12 @@ export class World {
   }
   startNextWave() {
     if (!this.waveEconomyEnabled || this.phase !== "upgrade" || this.upgradeInstallation) return false;
+    this.shopSession = false;
+    if (!this.legacyWaveEconomy) {
+      this.clearUpgradeSelection();
+      this.resumeAfterUpgrade();
+      return true;
+    }
     if (this.wave >= WAVE_CONFIGS.length) {
       if (this.endless) {
         this.waveState.wave += 1;
@@ -800,6 +853,10 @@ export class World {
   }
 
   private updateDirector(dt: number) {
+    if (this.sortieMode === "combat") {
+      this.updateCombatSortieDirector(dt);
+      return;
+    }
     if (this.options.director === false || this.mission && !this.mission.stage.ambient) return;
     const p = this.player,
       t = this.elapsed;
@@ -858,13 +915,51 @@ export class World {
       this.pickupTimer = 7;
     }
   }
+  private updateCombatSortieDirector(_dt: number) {
+    const sortie = this.combatSortie;
+    if (!sortie) return;
+    const t = this.elapsed;
+    const due = sortie.batches
+      .filter((formation) => !this.combatScheduled.has(formation.id) && t >= formation.window[0])
+      .sort((a, b) => (a.members.some(member => member.role === "boss") ? -1 : 0) - (b.members.some(member => member.role === "boss") ? -1 : 0));
+    for (const formation of due) {
+      this.combatScheduled.add(formation.id);
+      for (const member of formation.members) {
+        if (!this.canReserveCombat(member.role)) continue;
+        this.pendingSpawns.push({
+          kind: member.kind,
+          bearing: this.player.heading + member.bearing,
+          expires: formation.window[1],
+          role: member.role,
+          batchId: formation.id,
+        });
+      }
+    }
+    if (t >= this.nextSpawnAttempt) {
+      this.nextSpawnAttempt = t + sortie.checkInterval;
+      this.placePendingSpawns(t);
+    }
+  }
+  private canReserveCombat(role?: FormationRole) {
+    const active = this.enemies.filter((enemy) => enemy.health > 0);
+    const pending = this.pendingSpawns.filter((request) => request.expires >= this.elapsed);
+    if (active.length + pending.length >= (this.combatSortie?.aircraftLimit ?? 0)) return false;
+    if (role === "hunter" || role === "boss" || role === "elite") {
+      const hunters = active.filter((enemy) => ["hunter", "elite", "boss"].includes(enemy.sortieRole ?? "" )).length +
+        pending.filter((request) => ["hunter", "elite", "boss"].includes(request.role ?? "")).length;
+      if (hunters >= (this.combatSortie?.hunterLimit ?? 4)) return false;
+    }
+    return true;
+  }
   private placePendingSpawns(t: number) {
     this.pendingSpawns = this.pendingSpawns.filter((request) => {
       if (request.expires < t) return false;
       const profile = npcProfileById(request.kind, this.era);
       const config = profile && combatantById(profile.combatantId);
       if (!profile || !config || !this.hasSpawnBudget(profile, config.layer)) return true;
-      return !this.spawnFromBearing(request.kind, request.bearing, true);
+      const actor = this.spawnFromBearing(request.kind, request.bearing, true);
+      if (actor) actor.sortieRole = request.role;
+      return !actor;
     });
   }
   private spawnFromBearing(kind: string, bearing: number, mode: true | "required") {
@@ -892,7 +987,8 @@ export class World {
         : enemy.layer !== "air",
     );
     const cap = layer === "air"
-      ? profile.elite ? RULES.maxElite : ERAS[this.era].caps.air
+      ? this.sortieMode === "combat" ? (this.combatSortie?.aircraftLimit ?? ERAS[this.era].caps.air)
+        : profile.elite ? RULES.maxElite : ERAS[this.era].caps.air
       : ERAS[this.era].caps.surface;
     const slots = grouped.reduce((sum, enemy) => sum + (npcProfileById(enemy.kind, this.era)?.spawn.slotCost ?? 1), 0);
     const reserved = required ? undefined : this.mission?.reserve(profile, layer);
@@ -1209,6 +1305,7 @@ export class World {
     for (const weapon of entity.weapons) {
       const part = entity.parts.find(candidate => candidate.id === weapon.partId);
       const config = weapon.config;
+      advanceWeaponCycle(weapon, dt, this.elapsed);
       weapon.cooldown = Math.max(0, weapon.cooldown - dt);
       weapon.warning = Math.max(0, (weapon.warning ?? 0) - dt);
       if (!part || !weaponMountActive(entity.parts, weapon)) {
@@ -1288,14 +1385,15 @@ export class World {
         this.updateLockWarning(entity, weapon, origin, weapon.lockProgress);
         if (weapon.lockProgress < 1) continue;
       }
-      if (!target || weapon.cooldown > 0) continue;
+      if (!target || weapon.cooldown > 0 || weapon.overheated || (weapon.reloadRemaining ?? 0) > 0) continue;
       const { travelTimeFraction, maxLeadTime } = RULES.playerAimAssist;
       const lead = Math.min(maxLeadTime, targetDistance / config.speed * travelTimeFraction);
       const motion = target as Partial<Enemy>;
       const aimX = target.x + (motion.vx ?? 0) * lead;
       const aimZ = target.z + (motion.vz ?? 0) * lead;
       let fired = 0;
-      for (let index = 0; index < config.count; index++) {
+      const salvo = Math.min(config.count, weapon.rounds ?? config.count);
+      for (let index = 0; index < salvo; index++) {
         const muzzle = this.weaponMuzzle(entity, weapon, index);
         if (!muzzle) continue;
         const bearing = Math.atan2(aimX - muzzle.x, aimZ - muzzle.z);
@@ -1307,6 +1405,7 @@ export class World {
           config.homing ? "missile" : entity.layer === "air" ? "bullet" : "flak")) fired++;
       }
       if (!fired) continue;
+      recordRoundsFired(weapon, fired);
       weapon.cooldown = 1 / (config.fireRate * (stats?.fireRate ?? 1) * (part.health < part.maxHealth * .4 ? .65 : 1));
       weapon.warning = entity.layer === "air" ? .35 : config.homing > 0 ? 1.3 : .8;
       if (entity !== this.player) {
@@ -1654,7 +1753,10 @@ export class World {
         : ELITE_CHEST_REWARDS[e.id % ELITE_CHEST_REWARDS.length];
       this.dropEliteChest(e, reward);
     }
-    if (this.waveEconomyEnabled && this.waveConfig.boss && profile.elite) {
+    if (this.sortieMode === "combat" && e.sortieRole === "boss") {
+      this.waveState.bossDefeated = true;
+      if (!this.endless) this.end("victory", "Boss 击破");
+    } else if (this.sortieMode !== "combat" && this.waveEconomyEnabled && this.waveConfig.boss && profile.elite) {
       this.waveState.bossDefeated = true;
       if (!this.endless) this.end("victory", "Boss 击破");
     }
@@ -1893,13 +1995,13 @@ export class World {
   }
   openUpgrades() {
     const waveShop = this.shopOpen;
-    if (this.waveEconomyEnabled && !waveShop) return false;
-    if (!waveShop && (!["battle", "bombing"].includes(this.phase) || this.upgradesAvailable <= 0))
-      return false;
+    if (this.waveEconomyEnabled && !waveShop && !["battle", "bombing"].includes(this.phase)) return false;
+    if (!waveShop && !this.waveEconomyEnabled && (!["battle", "bombing"].includes(this.phase) || this.upgradesAvailable <= 0)) return false;
     const available = this.legalUpgradeOptions;
     if (!available.length) return false;
     if (!waveShop) {
       this.upgradeMode = this.phase as "battle" | "bombing";
+      this.shopSession = this.waveEconomyEnabled;
       this.phase = "upgrade";
       this.clock.timeScale = 0;
     }
@@ -2063,7 +2165,12 @@ export class World {
   }
   returnFromUpgrade() {
     if (this.phase !== "upgrade" || this.upgradeInstallation) return false;
-    if (this.shopOpen) return this.startNextWave();
+    if (this.shopOpen) {
+      this.shopSession = false;
+      this.clearUpgradeSelection();
+      this.resumeAfterUpgrade();
+      return true;
+    }
     this.clearUpgradeSelection();
     this.resumeAfterUpgrade();
     return true;
@@ -2117,6 +2224,14 @@ export class World {
     this.applyRefit(this.player, this.refitLayout, u);
   }
   private applyRefit(p: Player, layout: RefitLayout, u: Upgrade, era = this.refitEra) {
+    const width = p.frame.geometryProfile === "fokkerDr1" ? 1 : wingRefitProfile(p.frame.id)?.width;
+    const carriesEquipment = width !== undefined && !u.wingBay && u.parts.some(recipe =>
+      (recipe.slot === "leftWing" || recipe.slot === "rightWing") &&
+      ["engine", "gun", "turret", "tailGun"].includes(recipe.kind));
+    if (carriesEquipment && u.add?.wingspan) {
+      const { wingspan, ...add } = u.add;
+      u = { ...u, add };
+    }
     p.upgrades.push(u.id);
     if (u.id === "twin_mount") {
       const weapon = p.weapons.find((candidate) =>
@@ -2146,7 +2261,9 @@ export class World {
     // Newly installed parts enter at full local health and expand the total pool.
     p.energy = Math.min(p.energy, p.stats.energyMax);
     const newlyAdded: Part[] = [];
-    u.parts.forEach((recipe, i) => {
+    const recipes = carriesEquipment ? u.parts.flatMap(recipe =>
+      [{ kind: "wing", slot: recipe.slot, health: 24, weight: 5 }, recipe]) : u.parts;
+    recipes.forEach((recipe, i) => {
       const side =
         recipe.slot === "leftWing" ? -1 : recipe.slot === "rightWing" ? 1 : 0;
       const copies = p.parts.filter((part) => part.id.startsWith(u.id + "_") && part.slot === recipe.slot).length;
@@ -2168,10 +2285,15 @@ export class World {
         recipe.kind === "wing" ? 1.1 : 0.5,
       );
       part.centerline = mountForUpgrade(u.id, part, p.frame, p.parts, i === 0 ? refitStructureLength(u, p.frame.geometryProfile) : undefined);
+      const carrier = carriesEquipment && recipe.kind !== "wing" ? newlyAdded.at(-1) : undefined;
+      if (recipe.kind === "wing" && width && (carriesEquipment || u.id.endsWith("wing_segment") || u.id === "float_pylon")) {
+        part.centerline = mountForUpgrade("wing_segment", part, p.frame, p.parts, width);
+      }
+      if (carrier) part.centerline = { lineId: carrier.centerline!.lineId, segmentRole: "mount", layer: part.role === "engine" ? "engine" : "weapon" };
       if (u.wingBay && i === 0) {
         Object.assign(part.centerline, { segmentRole: "insert", insertion: u.wingBay.insertion, segmentLength: u.wingBay.width });
       }
-      if (copies && !u.wingBay && part.centerline.segmentRole === "mount") {
+      if (copies && !carrier && !u.wingBay && part.centerline.segmentRole === "mount") {
         const offset = part.centerline.offset ?? { x: 0, y: 0, z: 0 };
         part.centerline.offset = {
           x: offset.x + side * copies * .42,
@@ -2180,7 +2302,7 @@ export class World {
         };
       }
       if (part.role === "engine" && !u.wingBay) {
-        part.engineInstallation = p.frame.id === "stingray_16" ? "pusher" : "tractor";
+        part.engineInstallation = p.frame.id === "stingray_16" || p.frame.pioneerLayout?.pusher ? "pusher" : "tractor";
         part.centerline.axis = part.engineInstallation;
         part.centerline.clearance = .8;
       }
@@ -2189,12 +2311,12 @@ export class World {
         : (p.frame.geometryProfile === "fokkerDr1" || p.frame.geometryProfile === "ho229V2") && part.centerline.insertion === "tip-before"
         ? p.parts.find(candidate => candidate.centerline?.lineId === part.centerline!.lineId && candidate.centerline.segmentRole === "tip")
         : undefined;
-      const parent = u.wingBay && i > 0 ? newlyAdded[0] : terminal ? p.parts.find(candidate => candidate.id === terminal.parentId) : u.id === "left_wing_segment" || u.id === "right_wing_segment"
+      const parent = carrier ?? (u.wingBay && i > 0 ? newlyAdded[0] : terminal ? p.parts.find(candidate => candidate.id === terminal.parentId) : part.centerline.insertion === "tip-before"
         ? p.parts.slice().reverse().find((candidate) => candidate.slot === recipe.slot && candidate.role === "wing" && candidate.health > 0)
         : u.id === "tail_side_bay" ? p.parts.find((candidate) => candidate.id === "tail")
           : u.id === "airship_gun_gallery" ? p.parts.find((candidate) => candidate.slot === "leftWing" && candidate.role === "wing")
             : u.id === "float_pylon" ? p.parts.find((candidate) => candidate.slot === "leftWing" && candidate.role === "wing")
-              : undefined;
+              : undefined);
       if (parent) {
         part.parentId = parent.id;
         part.connection = { side, x: x - parent.x, z: z - parent.z };
@@ -2211,7 +2333,7 @@ export class World {
     });
     u.weapons?.forEach((id, i) => {
       if (id === "lock_missile" && p.weapons.some(weapon => weapon.config.lockTime > 0)) return;
-      const part = u.wingBay ? newlyAdded.find(p => p.role === "gun") : newlyAdded[Math.min(i, newlyAdded.length - 1)];
+      const part = carriesEquipment ? newlyAdded.find(p => p.role === "gun" || p.role === "turret") : u.wingBay ? newlyAdded.find(p => p.role === "gun") : newlyAdded[Math.min(i, newlyAdded.length - 1)];
       if (!part || part.destroyed) return;
       const baseWeapon = refitWeaponForEra(id, era);
       const c = u.id === "nose_cannon"
@@ -2243,6 +2365,23 @@ export class World {
     this.applyPlayerCenterlineLayout(p, layout);
     if (p.frame.geometryProfile !== "ho229V2")
       refreshAirframeSilhouette(p.parts, p.stats.wingspan, p.stats.length, p.frame.engines === 4 ? .75 : .48, p.frame.wingCount ?? 1, p.frame.length, this.playerWingSpans(p, layout), p.frame);
+    applyWingRefit(p.parts,p.frame.id);
+    if (width !== undefined) {
+      for (const part of p.parts) {
+        if (!part.parentId || part.role === "wing") continue;
+        const host = p.parts.find(bay => bay.id === part.parentId && bay.centerline?.segmentRole === "insert");
+        if (!host) continue;
+        const skin = host.silhouette?.[0];
+        part.x = host.x;
+        part.y = host.y;
+        part.z = host.z;
+        if (part.role === "engine" && skin) {
+          const edge = part.engineInstallation === "pusher" ? skin.slice(-2) : skin.slice(0,2);
+          part.z = (edge[0].z + edge[1].z)/2;
+        }
+        part.connection = {side: part.side ?? 0, x: 0, z: part.z-host.z};
+      }
+    }
     p.hitExtent = silhouetteExtent(p.parts);
     this.syncPlayerHealth(p);
     p.damage = evaluateDamage(p.parts);

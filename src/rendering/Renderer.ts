@@ -5,6 +5,8 @@ import { combatantById } from "../data/combatants";
 import { ERAS } from "../data/eras";
 import { routeHeight } from "../simulation/Routes";
 import { clamp, damp, RAD } from "../services/Random";
+import { WorldWeaponGuides } from "../content/3d/WorldWeaponGuides";
+import { weaponGuides } from "../simulation/WeaponGuides";
 import { World } from "../simulation/World";
 import { lineExtension } from "../simulation/CenterlineLayout";
 import { surfaceHeight } from "../simulation/Terrain";
@@ -58,6 +60,8 @@ export class Renderer {
   private readonly terrainDetail = createTerrainDetail();
   private readonly terrainMat = terrainMaterial(this.terrainDetail, this.vegetationWind);
   private readonly content = new ContentCatalog();
+  readonly weaponThreats: Enemy[] = [];
+  private readonly firingGuides = new WorldWeaponGuides(this.scene, this.content);
   private readonly upgradeAircraft = new UpgradeAircraft(this.overlayScene, this.content);
   private readonly upgradeCamera = new UpgradeCamera();
   private upgradeMotion?: UpgradePartMotion;
@@ -77,7 +81,6 @@ export class Renderer {
   private readonly bombs = this.bombContent.meshes;
   private bombPath: THREE.Line;
   private crosshair: THREE.Mesh;
-  private lockFan: THREE.Mesh;
   private targetRing: THREE.Mesh;
   private groundMarkers: THREE.Mesh[] = [];
   private readonly vegetation: VegetationField;
@@ -226,26 +229,6 @@ export class Renderer {
     this.crosshair.visible = false;
     this.crosshair.renderOrder = 5;
     this.overlayScene.add(this.crosshair);
-    const fanGeometry = new THREE.BufferGeometry();
-    fanGeometry.setAttribute(
-      "position",
-      new THREE.Float32BufferAttribute(new Float32Array(16 * 9), 3).setUsage(
-        THREE.DynamicDrawUsage,
-      ),
-    );
-    this.lockFan = new THREE.Mesh(
-      fanGeometry,
-      new THREE.MeshBasicMaterial({
-        color: "#a4d5dd",
-        transparent: true,
-        opacity: 0.09,
-        depthWrite: false,
-        side: THREE.DoubleSide,
-      }),
-    );
-    this.lockFan.frustumCulled = false;
-    this.lockFan.renderOrder = 4;
-    this.overlayScene.add(this.lockFan);
     this.targetRing = new THREE.Mesh(
       new THREE.RingGeometry(0.8, 0.86, 32),
       new THREE.MeshBasicMaterial({
@@ -695,6 +678,12 @@ export class Renderer {
     }
     if (world && !display && !showroom) this.cloudscape.updateWake(sceneDt, this.aircraft, this.enemies.values());
     else this.cloudscape.resetWake();
+    this.weaponThreats.length = 0;
+    if (world && !display && !upgrading && world.phase !== "result") {
+      const { guides, enemyGuides, threats } = weaponGuides(world);
+      this.firingGuides.update(guides, enemyGuides, x - p.x, z - p.z);
+      this.weaponThreats.push(...threats);
+    } else this.firingGuides.update([], [], 0, 0);
     this.renderer.info.reset();
     if (!showroom) this.cloudscape.begin(this.renderer, this.camera, this.quality, fixture?.cloudShadows);
     this.renderer.clear();
@@ -844,24 +833,6 @@ export class Renderer {
     const color = new THREE.Color(
       progress > 0.85 ? "#f18e71" : progress > 0.5 ? "#f5d887" : "#a1d6df",
     );
-    const fanMaterial = this.lockFan.material as THREE.MeshBasicMaterial;
-    fanMaterial.color.copy(color);
-    fanMaterial.opacity = world.lockPulse ? 0.3 : 0.035 + progress * 0.1;
-    this.lockFan.visible = Boolean(lock?.targetId) && !world.isBombing;
-    const arc =
-      (lock ? lock.config.arc + p.stats.lockArc : 24) *
-      RAD *
-      (1 - progress * 0.65);
-    const fanAttr = this.lockFan.geometry.getAttribute("position");
-    for (let i = 0; i < 16; i++) {
-      const a = p.heading - arc / 2 + (i / 16) * arc,
-        b = a + arc / 16;
-      fanAttr.setXYZ(i * 3, 0, 0, 0);
-      fanAttr.setXYZ(i * 3 + 1, Math.sin(a) * 13, 0, Math.cos(a) * 13);
-      fanAttr.setXYZ(i * 3 + 2, Math.sin(b) * 13, 0, Math.cos(b) * 13);
-    }
-    fanAttr.needsUpdate = true;
-    this.lockFan.position.set(p.x, RULES.flightAltitude, p.z);
     const target = world.enemies.find((e) => e.id === lock?.targetId);
     this.targetRing.visible = Boolean(target);
     if (target) {
@@ -914,7 +885,6 @@ export class Renderer {
     this.pickups.count = 0;
     this.repairKits.count = 0;
     this.crosshair.visible = false;
-    this.lockFan.visible = false;
     this.targetRing.visible = false;
     this.bombPath.visible = false;
   }
@@ -1000,6 +970,7 @@ export class Renderer {
     this.enemies.clear();
     this.projectileContent.dispose();
     this.bombContent.dispose();
+    this.firingGuides.dispose();
     this.effects.dispose();
     this.rain.dispose();
     this.showroomBackdrop.dispose();

@@ -88,6 +88,8 @@ export function renderMissionModal(
   missions: readonly { mission: CampaignMission; unlocked: boolean; cleared: boolean }[],
   currentMission: string | undefined,
   patrolEra: EraId,
+  currentMode: "tutorial" | "combat" | "patrol" = currentMission ? "tutorial" : "patrol",
+  combatEra: EraId = "ww1",
 ) {
   const option = (action: string, id: string, title: string, subtitle: string, selected: boolean, locked = false, number = "") =>
     actionButton(action, `${number ? `<span class="mission-number">${number}</span>` : ""}
@@ -101,11 +103,12 @@ export function renderMissionModal(
     mission.id === currentMission, !unlocked, String(mission.order).padStart(2, "0"),
   )).join("");
   const patrols = (Object.keys(ERAS) as EraId[]).map((id) =>
-    option("select-patrol", id, ERAS[id].mission, ERAS[id].label, !currentMission && id === patrolEra)).join("");
+    option("select-patrol", id, ERAS[id].mission, ERAS[id].label, currentMode === "patrol" && !currentMission && id === patrolEra)).join("");
+  const combat = option("select-combat", combatEra, "连续交锋", `${ERAS[combatEra].label} · 击毁指定首领即胜`, currentMode === "combat");
   return `<div class="modal-heading">
-      <h2>战役选关</h2>
+      <h2>选择出击</h2>
     </div>
-    <div class="mission-options">${choices}<h3>自由巡航</h3>${patrols}</div>`;
+    <div class="mission-options">${choices}<h3>正式副本</h3>${combat}<h3>自由巡航</h3>${patrols}</div>`;
 }
 
 export function renderUpgradeModal(world: World) {
@@ -130,10 +133,10 @@ export function renderUpgradeModal(world: World) {
   }).join("");
   const installed = world.upgradeInstallation && upgradeById(world.upgradeInstallation.upgradeId);
   return `<div class="upgrade-heading">
-      <h2>${waveShop ? `第 ${world.wave} 波完成 · 波末商店` : "局内改装"}</h2>
+      <h2>${waveShop ? (world.completedWaves > 0 ? `第 ${world.completedWaves} 波完成 · 局内商店` : "局内商店") : "局内改装"}</h2>
       <p class="upgrade-balance">${world.coins} 金币${waveShop ? ` · 待回收 ${world.pendingRecoveryCoins} · T${world.shopTier}` : ` · ${world.upgradesAvailable} 次`}</p>
       <div class="upgrade-shop-actions">${waveShop ? `<button type="button" data-action="reroll-shop" class="upgrade-return">刷新 ${world.rerollCost} 金币</button>` : ""}
-      <button type="button" data-action="return-from-upgrade" class="upgrade-return" ${installed ? "hidden" : ""}>${waveShop ? "开始下一波" : "返回战斗"}</button></div>
+      <button type="button" data-action="return-from-upgrade" class="upgrade-return" ${installed ? "hidden" : ""}>返回战斗</button></div>
     </div>
     <p class="upgrade-payment" id="upgrade-payment" role="status">${installed ? "已支付 · 正在安装 " + installed.name : ""}</p>
     <div class="upgrade-choices">${choices}</div>`;
@@ -193,7 +196,7 @@ export function renderResultPage({ world, sorties, previousBest, bestScore, best
       <h1>${outcomeLabel ?? (survived ? "平安返航" : "航迹永不消失")}<span>.</span></h1>
       <p class="result-lead">${mission && outcome
         ? `${mission.name} · 已完成阶段 ${outcome.completedStages}/${mission.stages.length}${outcome.detail ? ` · ${outcome.detail}` : ""}`
-        : `自由巡航 · ${ERAS[world.era].mission}`}</p>
+      : `${world.sortieMode === "combat" ? "正式副本" : "自由巡航"} · ${ERAS[world.era].mission}`}</p>
       <div class="result-score">
         <small>本次积分${world.score > previousBest ? "<b>NEW BEST</b>" : ""}</small>
         <strong>${formatCount(world.score)}</strong>

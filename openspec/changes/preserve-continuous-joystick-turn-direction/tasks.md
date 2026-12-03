@@ -14,7 +14,7 @@
 
 - [x] 3.1 将连续转向方向纳入 `NetworkController` 或回放输入样本的校验、排序和采样，并验证跨临界点手势在玩家、回放实体之间保持一致。
 - [x] 3.2 扩展控制与飞行测试，使用相同固定步长输入快照分别以 30、60 和 120 FPS 推进，验证转向方向、航向、bank、位置和速度在允许误差内一致。
-- [ ] 3.3 运行 `openspec validate --change "preserve-continuous-joystick-turn-direction" --strict`、`npm run check` 和 `npm test`，并记录真实 360×640 与 390×844 竖屏设备上的顺时针、逆时针、反向拨动和模式切换验收结果。
+- [ ] 3.3 运行 `openspec validate preserve-continuous-joystick-turn-direction --strict`、`npm run check` 和 `npm test`，并记录真实 360×640 与 390×844 竖屏设备上的顺时针、逆时针、反向拨动和模式切换验收结果。
 
 ### 3.3 验收记录
 

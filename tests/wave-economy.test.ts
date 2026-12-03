@@ -43,6 +43,22 @@ describe("wave-based in-run economy", () => {
     expect(world.phase).toBe("battle");
   });
 
+  it("keeps an explicit patrol boundary in flight and opens the shop only on request", () => {
+    const world = new World(lightJet, 17, { director: false, supply: false, waveEconomy: true, sortieMode: "patrol", endless: true });
+    world.player.invulnerable = 10000;
+    world.enemies = [];
+    const enemy = world.spawnEnemy("hunter", world.player.x + 10, world.player.z + 20)!;
+    advance(world, world.waveDuration);
+    expect(world.phase).toBe("battle");
+    expect(world.enemies).toContain(enemy);
+    expect(world.shopOpen).toBe(false);
+    expect(world.openUpgrades()).toBe(true);
+    expect(world.shopOpen).toBe(true);
+    expect(world.phase).toBe("upgrade");
+    expect(world.returnFromUpgrade()).toBe(true);
+    expect(world.phase).toBe("battle");
+  });
+
   it("previews and buys a wave shop refit with no pending level-up", () => {
     const world = waveWorld();
     advance(world, world.waveDuration);

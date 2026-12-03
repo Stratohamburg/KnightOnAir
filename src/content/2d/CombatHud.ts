@@ -2,6 +2,7 @@ import { RULES } from "../../data/config";
 import type { Phase, WorldEvent } from "../../simulation/types";
 import { edgeAnchors, radarPoint, type EdgeRect, type ThreatView } from "./combatHints";
 import { NodePool, setMeter } from "./components";
+import { WeaponGuideOverlay } from "./WeaponGuideOverlay";
 import { DamageNumbers } from "./DamageNumbers";
 
 export interface NameplateView {
@@ -22,6 +23,7 @@ const RADAR_DIAMETER = 84;
 const EDGE_INSET = { left: 14, right: 14, top: 124, bottom: 156 };
 
 export class CombatHud {
+  readonly weaponOverlay = new WeaponGuideOverlay();
   readonly damageNumbers: DamageNumbers;
   readonly root = document.createElement("div");
   private readonly radar = document.createElement("div");
@@ -45,7 +47,8 @@ export class CombatHud {
     this.radar.className = "combat-radar";
     this.edges.className = "combat-edges";
     this.feed.className = "combat-feed";
-    this.root.append(this.radar, this.edges, this.feed);
+    this.weaponOverlay.canvas.className = "weapon-guide-overlay";
+    this.root.append(this.weaponOverlay.canvas, this.radar, this.edges, this.feed);
     host.append(this.root);
 
     this.lock.className = "lock-label";

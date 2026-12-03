@@ -262,3 +262,32 @@ export const fighterReviewRegistration = {
   pairTolerance: 2,
 } as const;
 
+
+const mix = (a: number, b: number, t: number) => a + (b-a)*t;
+function frontEdges(rows: WingReading[], x: number) {
+  const i = rows.findIndex(row => row[0] >= x);
+  const b = rows[i < 0 ? rows.length - 1 : i];
+  const a = rows[Math.max(0, i < 0 ? rows.length - 1 : i - 1)];
+  const t = b[0] === a[0] ? 0 : (x - a[0]) / (b[0] - a[0]);
+  return [mix(a[1]+a[3], b[1]+b[3],t)/2, mix(a[2]+a[4], b[2]+b[4],t)/2];
+}
+
+export function wingRibs(sheet: FighterSheet) {
+  const result = sheet.readings.plan.map<SurfaceRib>(([x,lu,ll,ru,rl]) => {
+    const [top, bottom] = frontEdges(sheet.readings.front, x);
+    return [250-x,(lu+ru)/2,(ll+rl)/2,top,bottom];
+  }).reverse();
+  const [,fore,aft,high,low] = result[0];
+  result.unshift([0,fore-1,aft+3,high,low]);
+  return result;
+}
+
+export function ribAt(rows: SurfaceRib[], x: number): SurfaceRib {
+  const i = rows.findIndex(row => row[0] >= x);
+  if (i < 0) return rows[rows.length-1];
+  const b = rows[i];
+  const a = rows[Math.max(0,i-1)];
+  const t = a === b ? 0 : (x-a[0])/(b[0]-a[0]);
+  return [x,mix(a[1],b[1],t),mix(a[2],b[2],t),mix(a[3],b[3],t),mix(a[4],b[4],t)];
+}
+

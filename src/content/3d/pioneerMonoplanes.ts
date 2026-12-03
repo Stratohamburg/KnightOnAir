@@ -1,3 +1,4 @@
+import { pioneerWings } from "../../data/pioneerWingStations";
 import { PioneerAssembly, sides, wingId, type Rib, type Point3, wood, iron, linen } from "./pioneerAssembly";
 
 const body = "center_body",
@@ -23,14 +24,7 @@ export function bleriot(a: PioneerAssembly) {
     a.wing(
       part,
       s,
-      [
-        [0.31, 2.78, 0.98, 0.12],
-        [2.99, 2.78, 0.98, 0.265],
-        [3.36, 2.77, 1.09, 0.285],
-        [3.62, 2.7, 1.39, 0.297],
-        [3.83, 2.51, 1.82, 0.305],
-        [3.895, 2.26, 2.02, 0.31],
-      ],
+      pioneerWings.reference_bleriot_xi!.ribs,
       "wing-cover",
       0.072,
       0.184,
@@ -102,19 +96,7 @@ export function bleriot(a: PioneerAssembly) {
 
 export function taube(a: PioneerAssembly) {
   // Keimel April 1910: de-rotate the plan about the fuselage, excluding the bridge and its fan wires.
-  const wing: Rib[] = [
-    [0.23, 3.7, 0.97, 0.15],
-    [1.8, 3.68, 0.84, 0.16],
-    [3.07, 3.67, 0.87, 0.17],
-    [3.75, 3.69, 0.91, 0.17],
-    [4.51, 3.71, 0.49, 0.18],
-    [5.07, 3.31, 0.13, 0.18],
-    [5.83, 2.5, -0.13, 0.18],
-    [6.31, 1.76, -0.2, 0.18],
-    [6.67, 1.27, -0.23, 0.18],
-    [6.98, 0.79, 0.08, 0.17],
-    [7.15, 0.58, 0.48, 0.16],
-  ];
+  const wing: Rib[] = pioneerWings.reference_etrich_taube!.ribs;
   a.hull(
     body,
     [
@@ -210,12 +192,7 @@ export function demoiselle(a: PioneerAssembly) {
     a.wing(
       part,
       s,
-      [
-        [0, 2.69, 0.94, 0.39],
-        [1.14, 2.69, 0.94, 0.52],
-        [1.15, 2.95, 0.94, 0.52],
-        [2.745, 2.95, 0.96, 0.72],
-      ],
+      pioneerWings.reference_santos_demoiselle!.ribs,
       "wing-cover",
       0.072,
       0.11,
@@ -298,13 +275,7 @@ export function deperdussin(a: PioneerAssembly) {
   );
   for (const s of sides) {
     const part = wingId(s);
-    a.wing(part, s, [
-      [0.31, 2.47, 0.72, 0.06],
-      [0.92, 2.29, 0.72, 0.06],
-      [2.92, 2.29, 0.72, 0.08],
-      [3.13, 2.29, 0.79, 0.08],
-      [3.2, 2.12, 1.96, 0.08],
-    ]);
+    a.wing(part, s, pioneerWings.reference_deperdussin_monocoque!.ribs);
     for (const z of [2.08, 0.87]) {
       a.rod(body, [s * 0.3, 0.37, z], [s * 0.26, 0.98, 1.89]);
       for (const x of [1.31, 2.79]) {

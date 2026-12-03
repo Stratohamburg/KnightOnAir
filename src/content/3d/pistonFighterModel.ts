@@ -1,5 +1,6 @@
+import { installedWingBays, placedWing, wingRefitProfile } from "../../simulation/WingRefit";
 import * as THREE from "three";
-import { fighterSpan, fighterStationZ, fighterUnit, type BodyRing, type FighterSheet, type SurfaceRib, type WingReading } from "../../data/pistonFighterSheets";
+import { fighterSpan, fighterStationZ, fighterUnit, type BodyRing, type FighterSheet, type SurfaceRib, ribAt, wingRibs } from "../../data/pistonFighterSheets";
 import { partFromRecipe } from "../../simulation/parts";
 import type { AircraftModelContext, AircraftVisualFrame } from "./aircraftModels";
 import type { ReferenceAircraft } from "./AircraftFactory";
@@ -15,33 +16,6 @@ export function fighterFrame(sheet: FighterSheet): AircraftVisualFrame {
   return { id: a.frameId, liveryId: a.profile === "spitfireVb" ? "falcon-13-olive" : "dragonfly-06-jade", geometryProfile: a.profile, era: "ww2", shape: "plane",
     name: sheet.title, role: "单发螺旋桨战斗机", color: a.color, accent: a.trim,
     wingspan: fighterSpan, length: a.length * fighterUnit, liftCenterY: .1, liftCenterZ: .45 };
-}
-
-function frontEdges(rows: WingReading[], x: number) {
-  const i = rows.findIndex(row => row[0] >= x);
-  const b = rows[i < 0 ? rows.length - 1 : i];
-  const a = rows[Math.max(0, i < 0 ? rows.length - 1 : i - 1)];
-  const t = b[0] === a[0] ? 0 : (x - a[0]) / (b[0] - a[0]);
-  return [mix(a[1]+a[3], b[1]+b[3],t)/2, mix(a[2]+a[4], b[2]+b[4],t)/2];
-}
-
-function wingRibs(sheet: FighterSheet) {
-  const result = sheet.readings.plan.map<SurfaceRib>(([x,lu,ll,ru,rl]) => {
-    const [top, bottom] = frontEdges(sheet.readings.front, x);
-    return [250-x,(lu+ru)/2,(ll+rl)/2,top,bottom];
-  }).reverse();
-  const [,fore,aft,high,low] = result[0];
-  result.unshift([0,fore-1,aft+3,high,low]);
-  return result;
-}
-
-function ribAt(rows: SurfaceRib[], x: number): SurfaceRib {
-  const i = rows.findIndex(row => row[0] >= x);
-  if (i < 0) return rows[rows.length-1];
-  const b = rows[i];
-  const a = rows[Math.max(0,i-1)];
-  const t = a === b ? 0 : (x-a[0])/(b[0]-a[0]);
-  return [x,mix(a[1],b[1],t),mix(a[2],b[2],t),mix(a[3],b[3],t),mix(a[4],b[4],t)];
 }
 
 const chordSamples = [0,.025,.08,.16,.30,.48,.68,.84,.95,1];
@@ -90,10 +64,11 @@ export function buildPistonFighter(ctx: AircraftModelContext, sheet: FighterShee
     return {owner,datum,material};
   };
   const center = part("center_body"), tail = part("tail"), engine = part("engine_0");
-  const eligible = new Set(["engine-cowling","fuselage","fin-rudder","tailplane-elevator","main-wing","folding-tip","cooler-oil","cooler-radiator"]);
+  const eligible = new Set(["engine-cowling","fuselage","fin-rudder","tailplane-elevator","main-wing","outer-wing","folding-tip","cooler-oil","cooler-radiator"]);
   const metal = ctx.paint(a.trim), dark = ctx.paint("#293235"), glass = ctx.paint("#547684");
+  let wingCacheKey = "";
   const add = (parent: THREE.Object3D, name: string, make: () => THREE.BufferGeometry, material: THREE.Material) => {
-    const node = ctx.mesh(ctx.geometry(a.profile+":"+name, make),material,parent);
+    const node = ctx.mesh(ctx.geometry(a.profile+":"+name+wingCacheKey, make),material,parent);
     node.name = name;
     if (eligible.has(name)) {
       let host = parent;
@@ -154,36 +129,60 @@ export function buildPistonFighter(ctx: AircraftModelContext, sheet: FighterShee
   }));
   const foldSpan = 204;
   for (const port of [true,false]) {
+    const bays = installedWingBays(ctx.actor.parts, port ? 1 : -1);
+    const layout = bays.length ? placedWing(wingRefitProfile(ctx.frame.id)!, bays) : undefined;
+    wingCacheKey = layout ? ":" + bays.map(p=>p.centerline!.segmentLength).join(",") : "";
+    const wingPoint = (x: number, y: number, z: number): Vertex => {
+      const p = point(x,y,z);
+      if (layout) {
+        const dx = layout.displacement(p[0]);
+        p[0] += dx; p[1] += dx*layout.rise; p[2] += dx*layout.sweep;
+      }
+      return p;
+    };
     const wing = part(port ? "right_wing" : "left_wing");
     const wingSpace = new THREE.Group();
     wing.datum.add(wingSpace);
     wingSpace.scale.x = port ? 1 : -1;
     const tailSkin = add(tail.datum,"tailplane-elevator",()=>skin(a.tailplane),tail.material);
     tailSkin.scale.x = wingSpace.scale.x;
-    const tipPoint = (r: SurfaceRib, chord: number): Vertex => point(r[0],ribY(r,chord,true),mix(r[1],r[2],chord)-14);
+    const tipPoint = (r: SurfaceRib, chord: number, onWing = true): Vertex => (onWing ? wingPoint : point)(r[0],ribY(r,chord,true),mix(r[1],r[2],chord)-14);
     const wingEnd = ribs[ribs.length-1], tailEnd = a.tailplane[a.tailplane.length-1];
     ctx.effectSites.add(wing.owner.id, "tip", "wingTip", wingSpace, tipPoint(wingEnd, .9));
-    ctx.effectSites.add("tail", port ? "port-tip" : "starboard-tip", "tailTip", tailSkin, tipPoint(tailEnd, .9));
+    ctx.effectSites.add("tail", port ? "port-tip" : "starboard-tip", "tailTip", tailSkin, tipPoint(tailEnd, .9,false));
     const midRib = (fraction: number) => ribAt(ribs,ribs[0][0] + fraction*(wingEnd[0]-ribs[0][0]));
     const inner = new THREE.Vector3(...tipPoint(midRib(.18),1));
     const outer = new THREE.Vector3(...tipPoint(midRib(.82),1));
     const halfSpan = outer.clone().sub(inner).multiplyScalar(.5);
     ctx.effectSites.add(wing.owner.id, "surface", "wingFlow", wingSpace, tipPoint(midRib(.5),0),
       {end:inner.lerp(outer,.5).toArray(), halfSpan:halfSpan.toArray()});
+    if (layout) {
+      const fromMetres = ([x,f,b,h,l]: SurfaceRib): SurfaceRib => [x/fighterUnit,
+        a.length/2-f/fighterUnit+14,a.length/2-b/fighterUnit+14,95-h/fighterUnit,95-l/fighterUnit];
+      add(wingSpace,"main-wing",()=>skin(layout.inboard.map(fromMetres)),wing.material);
+      add(wingSpace,spit ? "outer-wing" : "folding-tip",()=>skin(layout.outboard.map(fromMetres)),wing.material);
+      for (const [index,{part: bay,section}] of layout.panels.entries()) {
+        const owner = part(bay.id);
+        const panel = add(owner.datum,"wing-extension-"+index,()=>skin(section.map(fromMetres)),owner.material);
+        panel.scale.x = wingSpace.scale.x;
+        ctx.effectSites.surfaces.push({partId:bay.id,mesh:panel});
+        ctx.effectSites.addWingFlow(bay.id,"surface",panel);
+      }
+    }
     if (spit) {
-      add(wingSpace,"main-wing",()=>skin(ribs),wing.material);
+      if (!layout) add(wingSpace,"main-wing",()=>skin(ribs),wing.material);
       rod(wingSpace,"cannon-fairing",point(85,118,83),point(85,118,49),2.3,dark,.85);
     } else {
       const seam = ribAt(ribs,foldSpan);
-      add(wingSpace,"main-wing",()=>skin([...ribs.filter(r=>r[0]<foldSpan),seam]),wing.material);
-      add(wingSpace,"folding-tip",()=>skin([seam,...ribs.filter(r=>r[0]>foldSpan)]),wing.material);
+      if (!layout) add(wingSpace,"main-wing",()=>skin([...ribs.filter(r=>r[0]<foldSpan),seam]),wing.material);
+      if (!layout) add(wingSpace,"folding-tip",()=>skin([seam,...ribs.filter(r=>r[0]>foldSpan)]),wing.material);
       if (ctx.actor.weapons.some(weapon => weapon.partId === wing.owner.id))
         rod(wingSpace,"wing-cannon",point(85,106,101),point(85,106,86),1.3,dark);
     }
     const skinPoint = (x: number, planY: number): Vertex => {
       const r = ribAt(ribs,x);
       const chord = THREE.MathUtils.clamp((planY-r[1])/(r[2]-r[1] || 1),0,1);
-      return point(x,ribY(r,chord,true)-.2,planY-14);
+      return wingPoint(x,ribY(r,chord,true)-.2,planY-14);
     };
     const hingeInner = spit ? 114 : 100, hingeOuter = spit ? 202 : 210;
     const hingeFore = spit ? 176 : 142, hingeTip = spit ? 159 : 130;
@@ -213,7 +212,7 @@ export function buildPistonFighter(ctx: AircraftModelContext, sheet: FighterShee
           const x = markX + ring/4*radius*Math.cos(ang);
           const s = markZ + ring/4*radius*Math.sin(ang);
           const r = ribAt(ribs,x);
-          v.push(...point(x,ribY(r,(s+14-r[1])/(r[2]-r[1]),true)-.36-layer*.09,s));
+          v.push(...wingPoint(x,ribY(r,(s+14-r[1])/(r[2]-r[1]),true)-.36-layer*.09,s));
           if(ring>0) {
             const k = ring*32+i, next = ring*32+(i+1)%32;
             indices.push(k-32,k,next,next,next-32,k-32);
@@ -229,8 +228,8 @@ export function buildPistonFighter(ctx: AircraftModelContext, sheet: FighterShee
     else disc(17,"#a43730",0);
     if (port) {
       const y = spit ? 121 : ribY(ribAt(ribs,186),0,true);
-      if(spit) rod(wingSpace,"pitot-strut",point(183,110,98),point(184,y,98),.8,dark);
-      rod(wingSpace,"pitot",point(spit ? 184 : 186,y,spit ? 98 : 79),point(spit ? 184 : 186,y,spit ? 89 : 56),.8,dark,.48);
+      if(spit) rod(wingSpace,"pitot-strut",wingPoint(183,110,98),wingPoint(184,y,98),.8,dark);
+      rod(wingSpace,"pitot",wingPoint(spit ? 184 : 186,y,spit ? 98 : 79),wingPoint(spit ? 184 : 186,y,spit ? 89 : 56),.8,dark,.48);
     }
     if (spit) {
       const offset = port ? 40 : 38;

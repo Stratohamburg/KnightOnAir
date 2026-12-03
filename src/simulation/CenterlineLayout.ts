@@ -323,7 +323,7 @@ export function mountForPart(
       : undefined
   );
   return { ...options, lineId, station, layer: options.layer ?? layerForPart({ role: part.role, kind: part.kind ?? part.role }),
-    offset, profile: options.profile ?? (frame.geometryProfile === "fokkerDr1" ? "inverted-gull" : "straight") };
+    offset, profile: options.profile ?? "straight" };
 }
 
 export function mountForUpgrade(
@@ -339,8 +339,6 @@ export function mountForUpgrade(
   }
   if (frame.geometryProfile === "fokkerDr1" && !id.endsWith("wing_segment")) {
     const location = {
-      left_engine: { x: -2, y: -.25, z: stationZ(45) },
-      right_engine: { x: 2, y: -.25, z: stationZ(45) },
       radiator: { x: 0, y: -.12, z: stationZ(68) },
       cooling_loop: { x: 0, y: .34, z: stationZ(150) },
       ammo: { x: 0, y: .43, z: stationZ(76) },

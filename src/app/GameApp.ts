@@ -14,6 +14,7 @@ import { cloudDiagnostics } from "../rendering/RenderDiagnostics";
 import { SaveStore } from "../services/Save";
 import { GameAudio } from "../services/Audio";
 import { VirtualStick } from "../input/VirtualStick";
+import type { SortieMode } from "../data/combatSorties";
 
 import { icon } from "../content/2d/icons";
 import { CombatHud, type NameplateView } from "../content/2d/CombatHud";
@@ -68,6 +69,8 @@ export class GameApp {
   private tab: MetaTab = "sortie";
   private selectedMission: CampaignMission | undefined = CAMPAIGN_MISSIONS[0];
   private patrolEra: EraId = "pioneer";
+  private combatEra: EraId = "ww1";
+  private sortieMode: SortieMode = "tutorial";
   private readonly missionDiagnostics = validateCampaignMissions(CAMPAIGN_MISSIONS);
   private sortieSeed?: number;
   private preview = 0;
@@ -219,7 +222,7 @@ export class GameApp {
       .classList.toggle("equipment-view", this.tab === "equipment");
 
     const modelError = resolveAircraftModel(frame).error;
-    const mission = this.selectedMission;
+    const mission = this.sortieMode === "tutorial" ? this.selectedMission : undefined;
     const era = ERAS[this.sortieEra];
 
     let body = "";
@@ -238,6 +241,7 @@ export class GameApp {
           preset: Boolean(mission.loadout.frameId),
         },
         bestScore: mission ? this.save.data.missionBestScores[mission.id] ?? 0 : this.save.data.bestScore,
+        mode: this.sortieMode,
         canLaunch: Boolean(this.renderer && !launchError),
         modelError: launchError,
       });
@@ -338,10 +342,16 @@ export class GameApp {
     if (this.showroomPointer?.id === e.pointerId) this.showroomPointer = undefined;
   }
 
-  private get sortieEra() { return this.selectedMission?.era ?? this.patrolEra; }
+  private get sortieEra() { return this.selectedMission?.era ?? (this.sortieMode === "combat" ? this.combatEra : this.patrolEra); }
 
   private get sortieFrame() {
-    return airframeById(this.selectedMission?.loadout.frameId ?? this.save.data.equipped);
+    if (this.selectedMission?.loadout.frameId) return airframeById(this.selectedMission.loadout.frameId);
+    if (this.sortieMode === "combat") {
+      const equipped = airframeById(this.save.data.equipped);
+      if (equipped.missionEra === this.combatEra) return equipped;
+      return AIRFRAMES.find((frame) => frame.missionEra === this.combatEra) ?? equipped;
+    }
+    return airframeById(this.save.data.equipped);
   }
 
   private get launchError() {
@@ -372,7 +382,13 @@ export class GameApp {
 
   private startBattle() {
     this.screen = "battle";
-    this.world = new World(this.sortieFrame, this.sortieSeed, { missionEra: this.sortieEra, mission: this.selectedMission, waveEconomy: !this.selectedMission });
+    this.world = new World(this.sortieFrame, this.sortieSeed, {
+      missionEra: this.sortieEra,
+      mission: this.sortieMode === "tutorial" ? this.selectedMission : undefined,
+      sortieMode: this.sortieMode,
+      waveEconomy: this.sortieMode !== "tutorial",
+      endless: this.sortieMode === "patrol",
+    });
     if (this.renderer) {
       const renderer = this.renderer;
       this.world.isSpawnVisible = this.world.mission
@@ -386,7 +402,7 @@ export class GameApp {
     this.audio.resetBattle();
     this.lastLock = 0;
     const { mission, label } = ERAS[this.world.era];
-    this.battleStatus = new BattleStatus(this.ui, this.world.mission?.mission.name ?? mission, label);
+    this.battleStatus = new BattleStatus(this.ui, this.world.mission?.mission.name ?? (this.sortieMode === "combat" ? "连续交锋" : mission), label);
     this.stick.attach(this.ui.querySelector(".stick-surface")!);
     this.stick.enabled = true;
     this.combatHud?.dispose();
@@ -430,7 +446,9 @@ export class GameApp {
       goal?.type === "escort" && ally?.actor && goal.routeDistance !== undefined && ally.initialRouteDistance !== undefined
         ? `航程 ${Math.floor(100 * Math.max(0, ((ally.actor.routeDistance ?? 0) - ally.initialRouteDistance) / (goal.routeDistance - ally.initialRouteDistance)))}%`
         : ally?.motion?.points.length ? `航点 ${ally.waypoint}/${ally.motion.points.length}` : "",
-    ].filter(Boolean).join(" · ") : "";
+    ].filter(Boolean).join(" · ") : w.sortieMode === "combat"
+      ? `正式副本 · 第 ${String(w.wave).padStart(2, "0")} 波 · 指定首领 ${w.combatSortieConfig?.bossKind ?? ""}`
+      : "";
     const prompt = mission?.practiced ? "" : mission?.stage.prompt === "gun" ? "机头对准靶球，机枪自动开火"
       : mission?.stage.prompt === "bomb" ? (bomb.status === "ready" ? "可投弹" : bomb.state)
       : mission?.stage.prompt === "lock" ? "保持机头指向目标，等待锁定" : "";
@@ -475,7 +493,7 @@ export class GameApp {
         "wave-fill": w.usesWaveEconomy && w.waveDuration > 0 ? w.waveElapsed / w.waveDuration : 0,
       },
       bombing: w.isBombing,
-      upgradeAvailable: w.shopOpen || (!w.usesWaveEconomy && w.upgradesAvailable > 0),
+      upgradeAvailable: w.shopOpen || (w.usesWaveEconomy && ["battle", "bombing"].includes(w.phase)) || (!w.usesWaveEconomy && w.upgradesAvailable > 0),
       bombAvailable: bomb.canToggleBombing,
       bombReady: w.canBomb,
       bombStatus: bomb.status,
@@ -573,8 +591,7 @@ export class GameApp {
       lock && lockPos?.visible
         ? {
             ...lockPos,
-            y: lockPos.y + 18,
-            text: lock.cooldown > 0 ? "导弹装填" : `锁定 ${Math.round(lock.lockProgress * 100)}%`,
+            text: "",
           }
         : undefined;
     const aimPos = w.isBombing
@@ -596,6 +613,12 @@ export class GameApp {
         }
       : undefined;
     hud.update(w.phase, p, contacts, dt);
+    const threats = r.weaponThreats;
+    const viewport = hud.diagnostics.viewport;
+    const playerPose = w.actorPose(p);
+    hud.weaponOverlay.draw(viewport.width, viewport.height,
+      threats.map(enemy => r.project(enemy.x, w.actorPose(enemy).y, enemy.z)),
+      r.project(p.x, playerPose.y, p.z));
     hud.damageNumbers.render(w.elapsed, (x, y, z) => r.project(x, y, z), (x, y, z) => r.isCloudOccluded(x, y, z));
     hud.updateLabels(labels, lockLabel, aimLabel);
   }
@@ -670,7 +693,10 @@ export class GameApp {
       const cleared = this.save.data.clearedMissions;
       content = renderMissionModal(
         CAMPAIGN_MISSIONS.map((mission) => ({ mission, unlocked: missionIsUnlocked(mission, cleared), cleared: cleared.includes(mission.id) })),
-        this.selectedMission?.id, this.patrolEra,
+        this.sortieMode === "tutorial" ? this.selectedMission?.id : undefined,
+        this.patrolEra,
+        this.sortieMode,
+        this.combatEra,
       );
     } else if (kind === "upgrade" && this.world) {
       content = renderUpgradeModal(this.world);
@@ -801,6 +827,7 @@ export class GameApp {
         const selected = campaignMissionById(el.dataset.mission ?? "");
         if (this.screen !== "meta" || this.modal !== "mission" || !selected || !missionIsUnlocked(selected, this.save.data.clearedMissions)) break;
         this.selectedMission = selected;
+        this.sortieMode = "tutorial";
         this.showMeta();
         this.ui.querySelector<HTMLElement>(".mission-select")?.focus();
         break;
@@ -809,7 +836,18 @@ export class GameApp {
         const selected = (Object.keys(ERAS) as EraId[]).find((id) => id === el.dataset.mission);
         if (this.screen !== "meta" || this.modal !== "mission" || !selected) break;
         this.selectedMission = undefined;
+        this.sortieMode = "patrol";
         this.patrolEra = selected;
+        this.showMeta();
+        this.ui.querySelector<HTMLElement>(".mission-select")?.focus();
+        break;
+      }
+      case "select-combat": {
+        const selected = (Object.keys(ERAS) as EraId[]).find((id) => id === el.dataset.mission);
+        if (this.screen !== "meta" || this.modal !== "mission" || !selected) break;
+        this.selectedMission = undefined;
+        this.sortieMode = "combat";
+        this.combatEra = selected;
         this.showMeta();
         this.ui.querySelector<HTMLElement>(".mission-select")?.focus();
         break;
@@ -856,14 +894,16 @@ export class GameApp {
         break;
       case "retry": {
         if (this.screen !== "result" || !this.world) break;
-        const { seed, mission, era } = this.world;
+        const { seed, mission, era, sortieMode } = this.world;
         this.selectedMission = mission?.mission;
-        if (!mission) this.patrolEra = era;
+        this.sortieMode = sortieMode;
+        if (!mission && sortieMode === "patrol") this.patrolEra = era;
+        if (!mission && sortieMode === "combat") this.combatEra = era;
         this.world.dispose();
         this.world = undefined;
         this.ui.removeAttribute("inert");
         this.screen = "meta";
-        this.launch(mission ? seed : undefined);
+        this.launch(seed);
         break;
       }
       case "next-mission": {
@@ -1080,7 +1120,7 @@ export class GameApp {
           return this.stick.read(RULES.step);
         });
         const events = this.world.consumeEvents();
-        if (events.some(event => event.type === "intermission_opened") && this.modal !== "upgrade") this.showModal("upgrade");
+        if (events.some(event => event.type === "intermission_opened") && world.shopOpen && this.modal !== "upgrade") this.showModal("upgrade");
         if (events.some(event => event.type === "upgrade_installed")) this.updateHud();
         this.combatHud?.consume(events);
         this.audio.consumeBattle(events);

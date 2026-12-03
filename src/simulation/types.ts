@@ -153,6 +153,11 @@ export interface Stats {
   windResponse: number;
 }
 export interface RuntimeWeapon {
+  rounds?: number;
+  reloadRemaining?: number;
+  heat?: number;
+  overheated?: boolean;
+  heatReleasedAt?: number;
   config: WeaponConfig;
   anchorId: string;
   partId: string;
@@ -177,6 +182,7 @@ export interface Enemy extends AirMotionState {
   kind: string;
   configId?: string;
   profileId?: string;
+  sortieRole?: import("../data/combatSorties").FormationRole;
   layer: "air" | "ground" | "water";
   x: number;
   z: number;

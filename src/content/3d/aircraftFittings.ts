@@ -16,13 +16,19 @@ export function buildAircraftFitting(context: AircraftModelContext, part: Part) 
   housing.name = part.kind + "-fitting";
   context.effectSites.surfaces.push({ partId: part.id, mesh: housing });
   if (part.role === "engine") {
-    const blade = context.mesh(cache("propeller", () => new THREE.BoxGeometry(.1, 1.45, .035)), metal, root, 0, 0, .34);
+    const blade = context.mesh(cache("propeller", () => new THREE.BoxGeometry(.1, 1.45, .035)), metal, root, 0, 0, part.engineInstallation === "pusher" ? -.34 : .34);
     context.registerPropeller(blade, part);
   }
+  buildFittingBarrels(context, part);
+}
+
+export function buildFittingBarrels(context: AircraftModelContext, part: Part) {
+  const {root} = context.partRoot(part);
+  const metal = context.paint("#4a5258");
   for (const weapon of context.actor.weapons.filter(weapon => weapon.partId === part.id && weapon.config.category !== "area")) {
     for (let index = 0; index < weapon.config.count; index++) {
       const muzzle = muzzleAnchor(part, weapon, context.actor.heading, index);
-      const barrel = context.mesh(cache("barrel", () => new THREE.CylinderGeometry(.04, .055, .46, 8).rotateX(Math.PI / 2)),
+      const barrel = context.mesh(context.geometry("aircraft:fitting:barrel", () => new THREE.CylinderGeometry(.04, .055, .46, 8).rotateX(Math.PI / 2)),
         metal, root, muzzle.x - root.position.x - Math.sin(muzzle.yaw) * .23,
         muzzle.y - root.position.y, muzzle.z - root.position.z - Math.cos(muzzle.yaw) * .23);
       barrel.rotation.y = muzzle.yaw;

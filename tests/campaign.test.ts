@@ -17,6 +17,16 @@ describe("campaign preflight", () => {
   const [dawn, crosswind] = CAMPAIGN_MISSIONS;
   const equipped = AIRFRAMES.find((frame) => frame.id !== STARTER_FRAME_ID)!;
 
+  it("keeps all twenty tutorial missions on the tutorial lifecycle", () => {
+    expect(CAMPAIGN_MISSIONS).toHaveLength(20);
+    expect(CAMPAIGN_MISSIONS.map(({ order }) => order)).toEqual(Array.from({ length: 20 }, (_, index) => index + 1));
+    const world = new World(equipped, 42, { mission: dawn, supply: false });
+    expect(world.sortieMode).toBe("tutorial");
+    expect(world.combatSortieConfig).toBeUndefined();
+    world.step(RULES.step);
+    expect(world.pendingCombatSpawns).toHaveLength(0);
+  });
+
   it("resolves distinct sorties in the same era with their mission loadout", () => {
     expect(validateCampaignMissions(CAMPAIGN_MISSIONS)).toEqual([]);
     expect(dawn.id).not.toBe(crosswind.id);

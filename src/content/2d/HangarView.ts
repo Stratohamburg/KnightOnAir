@@ -103,10 +103,11 @@ export interface SortieViewModel {
   canLaunch: boolean;
   modelError?: string;
   briefing?: { objective: string; equipment: string; environment: string; preset: boolean };
+  mode?: "tutorial" | "combat" | "patrol";
 }
 
 export function renderSortieBody(model: SortieViewModel) {
-  const { frame, missionNumber, missionName, eraLabel, bestScore, canLaunch, modelError, briefing } = model;
+  const { frame, missionNumber, missionName, eraLabel, bestScore, canLaunch, modelError, briefing, mode = "tutorial" } = model;
   const switchButton =
     briefing?.preset
       ? ""
@@ -114,12 +115,12 @@ export function renderSortieBody(model: SortieViewModel) {
   return `<section class="home-card panel-surface">
     <div class="ticket-brief">
       <div class="ticket-tools">
-        <span class="ticket-series">${missionNumber ? `战役 ${missionNumber}` : "自由巡航"} · ${eraLabel}</span>
+        <span class="ticket-series">${mode === "combat" ? "正式副本" : missionNumber ? `教学战役 ${missionNumber}` : "自由巡航"} · ${eraLabel}</span>
         ${actionButton("missions", "选关 ›", { size: "xs", variant: "secondary", extraClass: "mission-select", attributes: 'aria-haspopup="dialog"' })}
         ${actionButton("help", icon("help"), { size: "xs", variant: "ghost", attributes: 'aria-label="飞行指南"' })}
       </div>
       <h2>${missionName}</h2>
-      <p class="ticket-objective">${briefing?.objective ?? "应对遭遇，收集补给并积累积分。"}</p>
+      <p class="ticket-objective">${briefing?.objective ?? (mode === "combat" ? "连续截击来敌，主动改装，并击毁指定首领。" : "应对遭遇，收集补给并积累积分。")}</p>
       <div class="ticket-details"><span>${briefing?.environment ?? "晴朗 · 白天"}</span><span>${frame.name}</span>${switchButton}</div>
       <div class="ticket-record">${briefing?.equipment ? `<span>${briefing.equipment}</span>` : ""}<span>最高积分 ${formatCount(bestScore)}</span></div>
       ${modelError ? `<p role="status">${modelError}</p>` : ""}

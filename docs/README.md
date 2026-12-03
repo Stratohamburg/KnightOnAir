@@ -6,7 +6,7 @@
 
 1. **行为契约真源（What it must do）** → [OpenSpec 主规格](../openspec/specs)
 2. **现行设计与技术指南（Why & How）** → 本目录根文档与 [机型档案](aircraft-profiles/README.md)
-3. **当前待办与活跃变更（What's next）** → [待办清单](TASKS.md) · [OpenSpec 活跃变更](../openspec/changes)
+3. **当前待办与活跃变更（What's next）** → [待办清单](TASKS.md) · [OpenSpec 活跃变更](../openspec/changes) · [文档状态审计](DOCUMENTATION_AUDIT.md)。`openspec/changes/` 中有些目录已完成任务但尚未归档，不能仅按目录位置判断为未实现。
 4. **历史基线与评审存档（Archive）** → [历史归档](archive/README.md)
 
 ## 现行核心文档
@@ -20,6 +20,7 @@
 | [界面信息架构与菜单规范](UI_NAVIGATION_SPEC.md) | 局外页面职责、一级/二级菜单、按钮文案、调试展台隔离与菜单变更同步清单 | 产品 / UI / 工程 |
 | [验收基准与测试指南](VERIFICATION.md) | 最新空战满载与体积云/植被性能基准、固定种子与 `?environmentTest` 复现命令、浏览器验收步骤 | 测试 / 性能 |
 | [当前待办任务](TASKS.md) | 局内体验修正、移动真机发布验收、四时代平衡与待定范围设计 | 全部 |
+| [文档状态审计](DOCUMENTATION_AUDIT.md) | 未完成验收、活跃变更归档状态和过时内容识别 | 全部 |
 | [程序化地形研究](PROCEDURAL_TERRAIN_RESEARCH.md) | 山脉骨架、排水网络、侵蚀方法以及 GAN / 扩散模型的离线评估边界 | 地形 / 渲染 / 研究 |
 | [局内经济与成长机制调查](IN_RUN_ECONOMY_RESEARCH.md) | 《土豆兄弟》与同类游戏的局内经济、成长和可借鉴机制 | 策划 / 全部 |
 | [局内成长机制深度解析](IN_RUN_PROGRESS_DEEP_DIVE.md) | XP 研究背景、金币、商店消费、波次节奏、精英宝箱和局内外货币分层 | 策划 / 全部 |

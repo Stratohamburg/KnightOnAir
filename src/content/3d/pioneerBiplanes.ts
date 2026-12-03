@@ -1,3 +1,4 @@
+import { pioneerWings } from "../../data/pioneerWingStations";
 import { PioneerAssembly, sides, wingId, type Point3, type Rib, linen, iron } from "./pioneerAssembly";
 
 const body = "center_body",
@@ -50,18 +51,8 @@ export function voisin(a: PioneerAssembly) {
   );
   for (const s of sides) {
     const part = wingId(s);
-    a.wing(part, s, [
-      [0, 2.36, 0.82, 1.12],
-      [4.35, 2.36, 0.82, 1.12],
-      [7.23, 2.35, 0.65, 1.12],
-      [7.37, 2.33, 0.75, 1.12],
-    ]);
-    a.wing(part, s, [
-      [0.35, 2.31, 0.75, -0.33],
-      [4.1, 2.31, 0.75, -0.33],
-      [6.7, 2.3, 0.6, -0.33],
-      [6.83, 2.27, 0.71, -0.33],
-    ]);
+    a.wing(part, s, pioneerWings.reference_voisin_iii!.upper!);
+    a.wing(part, s, pioneerWings.reference_voisin_iii!.ribs);
     a.stays(
       s,
       [
@@ -126,17 +117,8 @@ export function farman(a: PioneerAssembly) {
   );
   for (const s of sides) {
     const part = wingId(s);
-    a.wing(part, s, [
-      [0, 2.32, 1.1, 1.16],
-      [7.47, 2.32, 1.1, 1.16],
-      [7.9, 2.28, 1.13, 1.16],
-      [8.075, 2.13, 1.36, 1.16],
-    ]);
-    a.wing(part, s, [
-      [0, 2.31, 1.09, -0.56],
-      [5.73, 2.31, 1.09, -0.56],
-      [5.94, 2.23, 1.22, -0.56],
-    ]);
+    a.wing(part, s, pioneerWings.reference_farman_mf11!.upper!);
+    a.wing(part, s, pioneerWings.reference_farman_mf11!.ribs);
     a.stays(
       s,
       [
@@ -204,19 +186,8 @@ export function caudron(a: PioneerAssembly) {
   );
   for (const s of sides) {
     const part = wingId(s);
-    a.wing(part, s, [
-      [0, 2.45, 1.6, 1.2],
-      [0.41, 2.45, 1.61, 1.2],
-      [0.62, 2.45, 0.84, 1.2],
-      [5.76, 2.45, 0.84, 1.2],
-      [6.22, 2.45, 0.89, 1.2],
-      [6.7, 2.28, 1.36, 1.16],
-    ]);
-    a.wing(part, s, [
-      [0.42, 2.4, 0.87, -0.25],
-      [3.64, 2.4, 0.87, -0.25],
-      [3.85, 2.32, 1.02, -0.25],
-    ]);
+    a.wing(part, s, pioneerWings.reference_caudron_g3!.upper!);
+    a.wing(part, s, pioneerWings.reference_caudron_g3!.ribs);
     a.stays(
       s,
       [
@@ -279,12 +250,7 @@ export function boxKite(a: PioneerAssembly) {
   // November 1906: three open Hargrave cells on either side of the basket.
   for (const s of sides) {
     const part = wingId(s);
-    const ribs: Rib[] = [
-      [0.46, -2.68, -4.78, 0],
-      [2.21, -2.52, -4.62, 0.45],
-      [3.97, -2.35, -4.45, 0.9],
-      [5.73, -2.18, -4.28, 1.35],
-    ];
+    const ribs: Rib[] = pioneerWings.reference_santos_14bis!.ribs;
     for (const dy of [-0.57, 0.99])
       a.wing(
         part,
@@ -405,17 +371,8 @@ export function muromets(a: PioneerAssembly) {
   );
   for (const s of sides) {
     const part = wingId(s);
-    a.wing(part, s, [
-      [0, 7.03, 4.3, 1.68],
-      [11.9, 7.03, 4.3, 1.68],
-      [13.06, 6.97, 4.31, 1.68],
-      [13.5, 6.77, 4.54, 1.67],
-    ]);
-    a.wing(part, s, [
-      [0.76, 6.97, 4.56, -0.96],
-      [9.91, 6.97, 4.56, -0.96],
-      [10.64, 6.79, 4.61, -0.96],
-    ]);
+    a.wing(part, s, pioneerWings.reference_ilya_muromets!.upper!);
+    a.wing(part, s, pioneerWings.reference_ilya_muromets!.ribs);
     a.stays(
       s,
       [

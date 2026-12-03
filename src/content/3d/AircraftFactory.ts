@@ -6,7 +6,7 @@ import { aircraftMaterial } from "../../rendering/ShaderMaterials";
 import type { AircraftLivery } from "../../data/aircraftLiveries";
 import { aircraftLivery, liveryBaseColor, liveryForValues } from "../../data/aircraftLiveries";
 import { BALLOON_TARGET_MODEL_ID, combatAircraftFrame, combatantById } from "../../data/combatants";
-import { buildAircraftFitting } from "./aircraftFittings";
+import { buildAircraftFitting, buildFittingBarrels } from "./aircraftFittings";
 import { FUSELAGE_SECTIONS } from "./airframeShape";
 import { NpcAircraftBatch } from "./NpcAircraftBatch";
 import { ContentCatalog, geometryKey } from "./ContentCatalog";
@@ -177,7 +177,14 @@ export class ProceduralAircraft {
       if (model.buildFittings) {
         const baseParts = combatantById(frame.id)?.parts ?? [];
         for (const part of actor.parts) {
-          if (this.parts.has(part.id)) continue;
+          if (this.parts.has(part.id)) {
+            if (part.role === "wing" && part.centerline?.segmentRole === "insert" && part.weaponIds?.length)
+              buildFittingBarrels(context,part);
+            continue;
+          }
+          // Inserted skin must be assembled by the registered variant builder.
+          // An omitted bay is reported by the missing-parts check below.
+          if (part.role === "wing" && part.centerline?.segmentRole === "insert") continue;
           if (!baseParts.some(base => base.id === part.id) || part.id === "service_gun")
             buildAircraftFitting(context, part);
         }
