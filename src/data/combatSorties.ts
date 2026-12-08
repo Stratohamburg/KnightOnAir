@@ -26,6 +26,9 @@ export interface CombatSortieConfig {
   checkInterval: number;
   batches: readonly CombatSortieBatch[];
   bossKind: string;
+  /** Opening patrol aircraft. It is resolved independently from regular batches. */
+  scoutKind?: string;
+  scoutReportTime?: number;
 }
 
 const batch = (id: string, start: number, end: number, members: readonly CombatFormationMember[]): CombatSortieBatch => ({
@@ -46,6 +49,8 @@ export const COMBAT_SORTIES: readonly CombatSortieConfig[] = [
     hunterLimit: 4,
     checkInterval: .25,
     bossKind: "elite",
+    scoutKind: "scout",
+    scoutReportTime: 5,
     batches: [
       batch("opening-intercept", 0, 10, [intercept("scout", "mission", -.18, -1), intercept("scout", "mission", -.02, 1), intercept("escort", "escort", .16)]),
       batch("first-hunter", 17, 27, [intercept("hunter", "hunter", Math.PI)]),
@@ -62,6 +67,8 @@ export const COMBAT_SORTIES: readonly CombatSortieConfig[] = [
     hunterLimit: 4,
     checkInterval: .25,
     bossKind: "ace",
+    scoutKind: "interceptor",
+    scoutReportTime: 5,
     batches: [
       batch("opening-intercept", 0, 10, [intercept("interceptor", "mission", -.2, -1), intercept("hunter", "mission", .08, 1), intercept("escort", "escort", .28)]),
       batch("crossing-flight", 22, 36, [intercept("bomber", "mission", .8, -1), intercept("bomber", "mission", 1, 1), intercept("escort", "escort", 1.18), intercept("hunter", "hunter", -.92)]),
@@ -77,6 +84,8 @@ export const COMBAT_SORTIES: readonly CombatSortieConfig[] = [
     hunterLimit: 4,
     checkInterval: .25,
     bossKind: "ace",
+    scoutKind: "scout",
+    scoutReportTime: 5,
     batches: [
       batch("opening-intercept", 0, 10, [intercept("scout", "mission", -.2, -1), intercept("hunter", "mission", .08, 1), intercept("escort", "escort", .28)]),
       batch("crossing-flight", 22, 36, [intercept("interceptor", "mission", .8, -1), intercept("bomber", "mission", 1, 1), intercept("escort", "escort", 1.18), intercept("hunter", "hunter", -.92)]),
@@ -118,6 +127,8 @@ export function validateCombatSorties(configs: readonly CombatSortieConfig[] = C
     }
     if (!sortie.batches.some((formation) => formation.members.some((member) => member.role === "boss" && member.kind === sortie.bossKind)))
       errors.push(`${sortie.id} has no configured boss member`);
+    if (sortie.scoutKind && !npcProfileById(sortie.scoutKind, sortie.era)) errors.push(`${sortie.id} has unknown scout ${sortie.scoutKind}`);
+    if (sortie.scoutReportTime !== undefined && (!(sortie.scoutReportTime > 0) || !Number.isFinite(sortie.scoutReportTime))) errors.push(`${sortie.id} has invalid scout report time`);
   }
   return errors;
 }

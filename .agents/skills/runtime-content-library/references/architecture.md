@@ -4,11 +4,21 @@
 
 Use three independent libraries under the content layer.
 
-- content/3d for geometry, materials, aircraft factories, projectile factories, and anchor transforms
+- content/3d for runtime-shared geometry resources, materials, factories for registered variant builders, projectile factories, and anchor transforms
 - content/fx for effect profiles, glow, particles, smoke, trails, impacts, explosions, and debris
 - content/2d for DOM or SVG components, view models, icons, HUD, labels, and overlays
 
 The application layer composes these libraries. Simulation stays free of Three.js and DOM dependencies.
+
+## Aircraft reference and runtime ownership
+
+The aircraft-reference-pipeline is the source of truth for a real aircraft variant's evidence and geometry decisions. Its variant directory records the registered source panels, measurements, independent contours, corrected contours, module edges, stations, sections, H5 review, discrepancies, mesh overlay acceptance and dedicated builder. The runtime content library does not collect sources, measure silhouettes, approve H5 revisions or decide historical part layout.
+
+The runtime library begins after the reference stages have opened the model registration gate. `AircraftFactory` resolves the registered variant builder and creates an instance. The builder receives explicit variant data and may use shared geometry algorithms, `ContentCatalog` leases, anchor utilities and effect-site registration. The factory then owns instance assembly checks, runtime fittings, damage surfaces, effect sites, updates and disposal.
+
+`ContentCatalog` is a resource cache, not a central aircraft specification. It stores geometry, materials and textures explicitly requested by a variant builder. `aircraftFittings.ts` is limited to configured gameplay equipment and other fitting nodes permitted by the variant record. It cannot supply missing airframe contours, stations, structural gaps, landing interfaces or historical measurements.
+
+If a required shape, part boundary, station, anchor or damage region is absent, return to the owning reference-pipeline stage and update the variant directory. Do not repair the gap with a family default, era default, generic aircraft, profile conditional or runtime fallback. A profile that has not passed stage 3 and stage 4 remains unavailable to production model registration.
 
 ## Shared contracts
 

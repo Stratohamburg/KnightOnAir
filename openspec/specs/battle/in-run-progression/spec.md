@@ -91,6 +91,15 @@
 - **WHEN** 玩家完成第 8 波并进入商店
 - **THEN** 候选池允许 T1 至 T4
 
+### Requirement: Scout reinforcement experience
+
+正式副本 MUST 对侦察机及其增援按实际击毁实例结算各自配置的经验，每架最多一次。
+
+#### Scenario: Partial reinforcement kills
+
+- **WHEN** 呼叫两架援机后仅击落一架
+- **THEN** 只获得该次击毁对应的经验；呼叫、未击毁的援机和绕行均不改变击毁经验
+
 ### Requirement: Gold pays for in-run refits
 
 局内金币 MUST 用于购买当前商店层级中合法的飞机改装、刷新候选和需要付费的商店操作。确认安装时 MUST 再次校验候选合法性和金币余额。金币不足时 MUST 保留候选预览，且不得改变金币、飞机构型或商店层级。

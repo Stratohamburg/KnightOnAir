@@ -1,7 +1,7 @@
 import { installedWingBays, placedWing, wingRefitProfile } from "../../simulation/WingRefit";
 import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
-import { ribAt, type SurfaceRib } from "../../data/pistonFighterSheets";
+import { ribAt, type SurfaceRib } from "../../data/aircraft-references/shared/fighterSheet";
 import type { AircraftModelContext } from "./aircraftModels";
 
 export type Point3 = [x: number, y: number, z: number];

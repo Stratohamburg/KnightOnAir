@@ -1,16 +1,7 @@
-import { fighterReviewRegistration, type FighterModule, type FighterSheet, type FighterView } from "../../data/pistonFighterSheets";
+import { fighterReviewRegistration, type FighterModule, type FighterSheet, type FighterView } from "../../data/aircraft-references/shared/fighterSheet";
 
 const viewNames = { front: "正视", side: "侧视", plan: "俯视" };
 const views = ["front", "side", "plan"] as const;
-
-const moduleColors: Record<FighterModule, string> = {
-  "机身": "#386764", "主翼": "#477b99", "发动机罩": "#9a7435", "桨毂": "#915837", "三叶桨": "#b17a18",
-  "风挡": "#237b96", "滑动舱盖": "#31998b", "后窗": "#547bba", "平尾": "#765a89", "升降舵": "#b37254",
-  "垂尾": "#875a77", "方向舵": "#b05b37", "副翼": "#995f32", "襟翼": "#817b32", "折叠翼尖": "#478453",
-  "右翼散热器": "#ac4835", "左翼油冷器": "#548340", "左翼空速管": "#903e6b", "翼内炮整流罩": "#5b6183",
-  "尾轮": "#53606a", "尾钩": "#796342",
-};
-const modules = Object.keys(moduleColors) as FighterModule[];
 
 function wingEdges(sheet: FighterSheet, view: "front" | "plan", mirrorFit: boolean) {
   return (["imageLeft", "imageRight"] as const).map(side => {
@@ -35,17 +26,17 @@ function panel(sheet: FighterSheet, view: FighterView) {
   const contours = view === "side" ? "" : wingEdges(sheet, view, true);
   const raw = view === "side" ? "" : wingEdges(sheet, view, false);
   const regions = Object.entries(sheet.outlines[view]).map(([name,d]) => {
-    const color = moduleColors[name as FighterModule];
+    const color = sheet.moduleColors[name];
     return `<path data-module="${name}" d="${d}" stroke="${color}" fill="${d.includes("Z") ? color : "none"}"><title>${name}</title></path>`;
   }).join("");
   const locators = sheet.markers[view].map(([name,x,y,lx,ly,label = name]) =>
-    `<g class="meteor-locator" data-module="${name}" style="color:${moduleColors[name]}"><path d="M${x} ${y}L${lx} ${ly}" fill="none" stroke="currentColor" stroke-width=".8"/><circle cx="${x}" cy="${y}" r="2"/><text x="${lx}" y="${ly}" text-anchor="middle">${label}</text></g>`
+    `<g class="meteor-locator" data-module="${name}" style="color:${sheet.moduleColors[name]}"><path d="M${x} ${y}L${lx} ${ly}" fill="none" stroke="currentColor" stroke-width=".8"/><circle cx="${x}" cy="${y}" r="2"/><text x="${lx}" y="${ly}" text-anchor="middle">${label}</text></g>`
   ).join("");
   return `<figure class="reference-feature-view"><figcaption>${viewNames[view]}</figcaption>
     <svg role="img" aria-label="${sheet.title}${viewNames[view]}" viewBox="0 0 ${width} ${height}">
       <image href="${src}" width="${width}" height="${height}"/>
       <path class="meteor-datum" d="${datum}"/>
-      <g class="fighter-regions"><g data-module="主翼" stroke="${moduleColors.主翼}" fill="${moduleColors.主翼}">${contours}</g>${regions}</g>
+      <g class="fighter-regions"><g data-module="主翼" stroke="${sheet.moduleColors["主翼"]}" fill="${sheet.moduleColors["主翼"]}">${contours}</g>${regions}</g>
       <g class="meteor-raw-contours">${raw}</g>
       <g class="meteor-locators">${locators}</g>
     </svg></figure>`;
@@ -81,9 +72,9 @@ function sectionDetail(sheet: FighterSheet) {
 export function pistonFighterReviewPlate(sheet: FighterSheet, blockedReason?: string) {
   return `<div class="reference-feature-plate meteor-plate">
     <div class="reference-feature-heading"><div><strong>${sheet.title} · 三视图</strong><small>${sheet.pose}</small></div></div>
-    <div class="fighter-region-key" aria-label="模块颜色图例">${modules.filter(name =>
-      name === "主翼" || views.some(view => sheet.outlines[view][name])).map(name =>
-        `<span><i style="background:${moduleColors[name]}"></i>${name}</span>`).join("")}</div>
+    <div class="fighter-region-key" aria-label="模块颜色图例">${Object.keys(sheet.moduleColors).filter(name =>
+    name === "主翼" || views.some(view => sheet.outlines[view][name as FighterModule])).map(name =>
+        `<span><i style="background:${sheet.moduleColors[name]}"></i>${name}</span>`).join("")}</div>
     <div class="meteor-controls" role="group" aria-label="图板图层">
       <label><input type="checkbox" data-meteor-layer="source" checked> 配准原图</label>
       <label><input type="checkbox" data-meteor-layer="locators" checked> 部件定位</label>

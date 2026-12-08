@@ -182,6 +182,13 @@ export interface Enemy extends AirMotionState {
   kind: string;
   configId?: string;
   profileId?: string;
+  formationCourse?: number;
+  /** Formal sortie batch that owns this instance. */
+  batchId?: string;
+  /** Opening-scout contact state used by continuous combat sorties. */
+  scoutContactTime?: number;
+  scoutReported?: boolean;
+  holdFire?: boolean;
   sortieRole?: import("../data/combatSorties").FormationRole;
   layer: "air" | "ground" | "water";
   x: number;

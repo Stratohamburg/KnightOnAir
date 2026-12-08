@@ -1,72 +1,12 @@
-import { bodyRadius, baseLength, hull, sheetLength, sheetSpan, stationZ, unit, wings } from "../../data/fokkerDr1Sheet";
-import type { AircraftGeometryProfileId } from "../../data/aircrafts";
-import { hoUnit, hoZ } from "../../data/ho229V2Sheet";
+import type {
+  AircraftGeometryProfile,
+  GeometryPlanform,
+  GeometryWingProfile,
+  GeometryWingShape,
+} from "../../data/aircraft-references/shared/geometry";
 
-export interface WingShape {
-  rootX: number;
-  y: number;
-  z: number;
-  span: number;
-  chord: number;
-  sweep: number;
-  tipChord?: number;
-  planform?: "tapered" | "nearRectangular" | "elliptical" | "swept" | "flyingWing";
-  profile?: "straight" | "up" | "down" | "gull" | "inverted-gull";
-}
-
-export interface WingLayerProfile {
-  /** Vertical station in the local aircraft space. */
-  y: number;
-  /** Longitudinal root station in the local aircraft space. */
-  z: number;
-  /** Lateral root seam in model units, measured from the fuselage centerline. */
-  rootOffset?: number;
-  spanScale?: number;
-  chord?: number;
-  tipChord?: number;
-  sweep?: number;
-  planform?: WingShape["planform"];
-  profile?: WingShape["profile"];
-  edge?: {
-    leading: "straight" | "swept" | "elliptical";
-    trailing: "straight" | "tapered" | "elliptical";
-    root: "upper" | "center" | "lower" | "integrated";
-  };
-  /** Source-facing structural record used by the reference lab. */
-  edgeNote?: string;
-}
-
-export interface AircraftGeometryProfile {
-  id: AircraftGeometryProfileId;
-  layout: "conventional" | "twinBoom" | "flyingWing";
-  fuselage: {
-    construction: "tube" | "integratedWing";
-    width: number;
-    cockpitZ: number;
-    sections: readonly (readonly [number, number, number])[];
-  };
-  wing: {
-    rootZ: number;
-    chord: number;
-    tipChord: number;
-    sweep: number;
-    planform: WingShape["planform"];
-    profile: WingShape["profile"];
-    tierGap: number;
-    spanScale: number;
-    layers?: readonly WingLayerProfile[];
-  };
-  tail: {
-    kind: "single" | "twin" | "none";
-    z: number;
-    span: number;
-    chord: number;
-  };
-  engine: {
-    style: "propeller" | "jet";
-    pusher: boolean;
-  };
-}
+export type { AircraftGeometryProfile, GeometryPlanform, GeometryWingProfile };
+export type WingShape = GeometryWingShape;
 
 export function wingSection(shape: WingShape, from = 0, to = 1) {
   const chordAt = (t: number) => {
@@ -120,42 +60,3 @@ export const WING_TIP_START = .78;
 export const FUSELAGE_SECTIONS = [
   [-.5, .22, .2], [-.32, .75, .72], [-.1, 1, 1], [.15, .83, .92], [.34, .46, .55], [.5, .025, .05],
 ] as const;
-
-const FOKKER_DR1_SECTIONS = hull.map(({s, w, deck, belly}) =>
-  [stationZ(s) / baseLength, w / bodyRadius, (deck - belly) / (2 * bodyRadius)] as const);
-const AIRCRAFT_GEOMETRY_PROFILES: Partial<Record<AircraftGeometryProfileId, AircraftGeometryProfile>> = {
-  ho229V2: {
-    id: "ho229V2", layout: "flyingWing",
-    // The integrated center uses spanwise ribs instead of fuselage rings.
-    fuselage: { construction: "integratedWing", width: 109 * hoUnit, cockpitZ: hoZ(342), sections: [] },
-    wing: { rootZ: hoZ(469), chord: 312 / 523, tipChord: 0, sweep: 351 / 523,
-      planform: "flyingWing", profile: "straight", tierGap: 0, spanScale: 1 },
-    tail: { kind: "none", z: 0, span: 0, chord: 0 },
-    engine: { style: "jet", pusher: false },
-  },
-  fokkerDr1: {
-    id: "fokkerDr1",
-    layout: "conventional",
-    fuselage: { construction: "tube", width: bodyRadius * unit, cockpitZ: stationZ(97), sections: FOKKER_DR1_SECTIONS },
-    wing: {
-      rootZ: stationZ((wings[0].leading + wings[0].trailing) / 2),
-      chord: (wings[0].trailing - wings[0].leading) / sheetLength,
-      tipChord: (wings[0].trailing - wings[0].leading) / sheetLength,
-      sweep: 0, planform: "nearRectangular", profile: "straight",
-      tierGap: bodyRadius * 2 * unit, spanScale: wings[0].span / sheetSpan,
-      layers: wings.map(w => ({
-        y: w.height * unit, z: stationZ((w.leading + w.trailing) / 2),
-        rootOffset: 0, spanScale: w.span / sheetSpan,
-        chord: (w.trailing - w.leading) / sheetLength,
-        sweep: 0, planform: "nearRectangular", profile: "straight",
-      })),
-    },
-    tail: { kind: "single", z: stationZ(175) / baseLength, span: 116 / sheetSpan, chord: 69 / sheetLength },
-    engine: { style: "propeller", pusher: false },
-  },
-};
-
-export function aircraftGeometryProfile(id?: string) {
-  if (!id) return undefined;
-  return Object.values(AIRCRAFT_GEOMETRY_PROFILES).find((candidate) => candidate.id === id);
-}

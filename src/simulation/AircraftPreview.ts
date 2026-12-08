@@ -50,7 +50,7 @@ export class AircraftPreview {
     refreshAirframeSilhouette(parts, frame.wingspan, frame.length, frame.engines === 4 ? .75 : .48,
       frame.wingCount ?? 1, frame.length, undefined, frame);
     applyCenterlineLayout(config.topology ?? defaultTopology(frame), parts);
-    if (frame.geometryProfile === "ho229V2") applyHoPanelLayout(parts, frame.wingspan);
+    if (frame.geometry?.layout === "flyingWing") applyHoPanelLayout(parts, frame.wingspan);
     for (const mount of config.mounts) if (mount.weaponId !== frame.bomb) addConfiguredWeapon(this.actor, mount, "air");
     this.actor.health = totalPartHealth(parts);
     this.actor.maxHealth = totalPartMaxHealth(parts);

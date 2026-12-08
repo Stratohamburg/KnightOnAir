@@ -5,11 +5,12 @@
   "type": "module",
   "scripts": {
     "dev": "vite --host 0.0.0.0",
-    "build": "tsc --noEmit && vite build",
+    "build": "npm run aircraft:reference:check && tsc --noEmit && vite build",
     "preview": "vite preview --host 0.0.0.0",
     "test": "vitest run",
     "check": "tsc --noEmit",
-    "terrain:research": "node tools/procedural-terrain-research.mjs"
+    "terrain:research": "node tools/procedural-terrain-research.mjs",
+    "aircraft:reference:check": "node .agents/skills/aircraft-reference-pipeline/scripts/validate-profile-stages.mjs ."
   },
   "dependencies": {
     "three": "^0.181.1"

@@ -1,7 +1,5 @@
-import { hoEngines, hoEngineMount, hoGear, hoUnit, hoX, hoZ } from "./ho229V2Sheet";
-import { stationZ, unit, wingSegments } from "./fokkerDr1Sheet";
 import { AIRFRAMES, eraOf, type Airframe, type EraId } from "./aircrafts";
-import { fighterStationZ, fighterUnit, spitfireVbSheet, zero21Sheet } from "./pistonFighterSheets";
+import { fighterStationZ, fighterUnit } from "./aircraft-references/shared/fighterSheet";
 import { ENEMIES } from "./enemies";
 import { ERA_ENEMIES } from "./eraEnemies";
 import { REFERENCE_JET_AIRFRAMES, referenceJetById } from "./referenceJetParts";
@@ -12,7 +10,6 @@ import { isUpgradeEligible } from "../simulation/RefitRules";
 import { RAD } from "../services/Random";
 import type { PartRole, Slot, ControllerIntent, Part } from "../simulation/types";
 import type { Point3 } from "../content/3d/anchors";
-import { aircraftGeometryProfile } from "../content/3d/airframeShape";
 import { defaultTopology, mountForPart, type AircraftTopology, type CenterlineMount } from "../simulation/CenterlineLayout";
 import { validateAircraftLivery } from "./aircraftLiveries";
 
@@ -61,10 +58,6 @@ export interface EliteChestReward { kind: "coins" | "upgrade" | "merge"; amount?
 export interface NpcProfile { id: string; kind?: string; elite?: boolean; reinforcement?: string; spread?: number; radial?: boolean; combatantId: string; /** Formal aircraft model used to resolve the combatant configuration. */ aircraftId?: string; /** Ordered, validated upgrades installed on this instance at spawn. */ refitIds?: readonly string[]; airAttack?: AirAttackProfile; behavior: { kind: BehaviorKind; targetPolicy: "player" | "route" | "intercept" | "escort" | "groundTarget" | "none"; preferredRange: [number, number]; engageRadius: number; disengageRange: number; leadTime: number; breakChance: number; patrolRoute?: string; escortAnchorTag?: string }; spawn: { phases: ("intro" | "skirmish" | "pressure" | "mixed")[]; weight: number; maxAlive: number; slotCost: number; formation?: "line" | "v" | "orbit" | "escort" | "crossing" }; rewards: { xp: number; coins: number; score: number; drops?: string[]; chest?: EliteChestReward }; }
 export interface ConfigDiagnostic { id: string; errors: string[]; }
 
-const fighterSheetFor = (frame: Airframe) =>
-  frame.geometryProfile === "spitfireVb" ? spitfireVbSheet :
-    frame.geometryProfile === "zero21" ? zero21Sheet : undefined;
-
 const partsFor = (frame: Airframe): CombatPartRecipe[] => {
   const parts: CombatPartRecipe[] = [
     { id: "center_body", role: "body", slot: "center", side: 0, x: 0, z: 0, health: frame.health * .45, damageTransfer: 1, detachable: false },
@@ -82,7 +75,7 @@ const partsFor = (frame: Airframe): CombatPartRecipe[] => {
     parts.splice(bay, 1);
   }
   const layout = frame.pioneerLayout;
-  const fighter = fighterSheetFor(frame);
+  const fighter = frame.geometry?.parts?.fighter;
   if (layout || fighter) {
     // Both meshes assign the complete wing to its main part, with no separate damageable tip.
     for (const side of [-1, 1]) {
@@ -95,19 +88,19 @@ const partsFor = (frame: Airframe): CombatPartRecipe[] => {
       parts.splice(tip, 1);
       if (layout) wing.z = layout.wingZ;
       if (fighter) {
-        const [sheetX, leftFore, , rightFore] = fighter.readings.plan.at(-1)!;
-        const [, leftHigh, , rightHigh] = fighter.readings.front.at(-1)!;
+        const [sheetX, leftFore, , rightFore] = fighter.sheet.readings.plan.at(-1)!;
+        const [, leftHigh, , rightHigh] = fighter.sheet.readings.front.at(-1)!;
         Object.assign(wing, {
           x: side * (250 - sheetX) * fighterUnit,
           y: (95 - (leftHigh + rightHigh) / 2) * fighterUnit,
-          z: fighterStationZ(fighter, (leftFore + rightFore) / 2 - 14),
+          z: fighterStationZ(fighter.sheet, (leftFore + rightFore) / 2 - 14),
         });
       }
     }
     const tail = parts.find(part => part.id === "tail")!;
     const nose = parts.find(part => part.id === "nose")!;
     if (fighter) {
-      tail.z = fighterStationZ(fighter, fighter.assembly.fin[0][0]);
+      tail.z = fighterStationZ(fighter.sheet, fighter.sheet.assembly.fin[0][0]);
       parts[0].health += nose.health;
       parts.splice(parts.indexOf(nose), 1);
     } else if (layout) {
@@ -127,59 +120,43 @@ const partsFor = (frame: Airframe): CombatPartRecipe[] => {
       }
     }
   }
-  if (frame.geometryProfile === "ho229V2") {
+  const geometryParts = frame.geometry?.parts;
+  if (geometryParts?.nosePatch) {
     const tail = parts.find(part => part.id === "tail")!;
     const nose = parts.find(part => part.id === "nose")!;
-    const gear = hoGear[0];
-    Object.assign(nose, { kind: "cannon", parentId: "center_body", z: hoZ(270),
-      centerline: { lineId: "fuselage", station: hoZ(270), layer: "weapon" } });
-    Object.assign(tail, { id: "landing_gear", kind: "landingGear", role: "body", slot: "bottom",
-      parentId: "center_body", x: 0, y: gear.height * hoUnit, z: hoZ(gear.row) });
-    for (const part of parts.filter(p => p.role === "wing")) {
+    Object.assign(nose, geometryParts.nosePatch);
+    if (geometryParts.replacePart) {
+      const index = parts.indexOf(tail);
+      parts.splice(index, 1, { ...geometryParts.replacePart.with, health: frame.health * geometryParts.replacePart.with.healthShare });
+    }
+    if (geometryParts.reparentWingParts) for (const part of parts.filter(p => p.role === "wing")) {
       part.parentId = part.id.endsWith("_tip") ? part.id.replace("_tip", "") : "center_body";
     }
   }
-  if (frame.geometryProfile === "fokkerDr1") {
+  if (geometryParts?.wingSegments) {
     // Keep total native wing health, weight and lift while giving every
     // station an independently addressable part on its own half-wing line.
     for (let i = parts.length - 1; i >= 0; i--) if (parts[i].role === "wing") parts.splice(i, 1);
-    for (const segment of wingSegments) {
-      const share = (segment.end - segment.start) / (segment.wing.span / 2) / 3;
+    for (const segment of geometryParts.wingSegments) {
       parts.push({
         id: segment.id, parentId: segment.parentId, role: "wing", side: segment.side,
-        slot: segment.side < 0 ? "leftWing" : "rightWing", health: frame.health * .12 * share,
-        weight: 10 * share, lift: share, damageTransfer: .5, detachable: segment.role === "tip",
+        slot: segment.slot, health: frame.health * segment.healthShare,
+        weight: segment.weight, lift: segment.lift, damageTransfer: .5, detachable: segment.detachable,
         centerline: { lineId: segment.lineId, nodeId: segment.role, layer: "structure",
           segmentRole: segment.role === "main" ? "mount" : segment.role },
       });
     }
-    const gearHealth = frame.health * .04;
+    const gear = geometryParts.landingGear;
+    const gearHealth = gear ? frame.health * gear.healthShare : 0;
     parts[0].health -= gearHealth;
-    parts.push({
-      id: "landing_gear",
-      kind: "landingGear",
-      role: "body",
-      slot: "bottom",
-      side: 0,
-      x: 0,
-      y: -55 * unit,
-      z: stationZ(42),
-      health: gearHealth,
-      damageTransfer: .4,
-      detachable: false,
-      radius: .56,
-      weight: 2,
-    });
+    if (gear) parts.push({ ...gear, health: gearHealth });
   }
   for (let i = 0; i < frame.engines; i++) {
-    if (frame.geometryProfile === "ho229V2") {
-      const engine = hoEngines[i];
-      const x = hoX(engine.column), mount = hoEngineMount(engine);
-      const side = i === 0 ? -1 : 1;
+    const installedGeometry = geometryParts?.enginePlacements?.[i];
+    if (installedGeometry) {
+      const { healthShare, damageTransfer, thrust, ...placement } = installedGeometry;
       parts.push({ id: `engine_${i}`, role: "engine", vital: true, vitalBonus: .5, parentId: "center_body",
-        slot: side < 0 ? "leftWing" : "rightWing", side, x, ...mount,
-        centerline: { lineId: "fuselage", station: mount.z, layer: "engine", offset: { x, y: mount.y, z: 0 } },
-        health: frame.health * .05, damageTransfer: .35, detachable: false, thrust: 1 });
+        ...placement, health: frame.health * healthShare, damageTransfer, detachable: false, thrust });
       continue;
     }
     const installed = layout?.engines[i];
@@ -189,8 +166,7 @@ const partsFor = (frame: Airframe): CombatPartRecipe[] => {
     const side = x < 0 ? -1 : x > 0 ? 1 : 0;
     const slot: Slot = frame.engines > 1 ? side < 0 ? "leftWing" : "rightWing" : layout?.pusher ? "tail" : "nose";
     const y = installed?.[1] ?? 0;
-    const z = installed?.[2] ?? (fighter ? fighterStationZ(fighter, fighter.assembly.propStation) :
-      frame.geometryProfile === "fokkerDr1" ? stationZ(12) : frame.length * .38);
+    const z = installed?.[2] ?? (fighter ? fighterStationZ(fighter.sheet, fighter.sheet.assembly.propStation) : frame.length * .38);
     const modelAnchor: CenterlineMount | undefined = installed || fighter
       ? { lineId: "fuselage", layer: "engine", station: z, offset: { x, y, z: 0 }, axis: layout?.pusher ? "pusher" : "tractor" }
       : undefined;
@@ -199,7 +175,7 @@ const partsFor = (frame: Airframe): CombatPartRecipe[] => {
       damageTransfer: .35, detachable: false, thrust: 1, engineInstallation: layout?.pusher ? "pusher" : "tractor" });
   }
   if (frame.turret) parts.push({ id: "top_turret", role: "turret", slot: "top", side: 0, health: frame.health * .08, damageTransfer: 1, detachable: false });
-  const wingProfile = aircraftGeometryProfile(frame.geometryProfile)?.wing;
+  const wingProfile = frame.geometry?.wing;
   const wingRootOffset = wingProfile?.layers?.[0]?.rootOffset ?? frame.wingspan * .06;
   const wingLineLength = Math.max(.1, frame.wingspan * .5 - wingRootOffset) * (wingProfile?.spanScale ?? 1);
   return parts.map((part) => ({
@@ -209,7 +185,7 @@ const partsFor = (frame: Airframe): CombatPartRecipe[] => {
       layer: part.role === "engine" ? "engine" : part.role === "gun" || part.role === "turret" ? "weapon" : part.role === "bay" ? "payload" : "structure",
       station: part.id.endsWith("_tip")
         ? wingLineLength * .78
-        : frame.geometryProfile === "fokkerDr1" && part.role === "wing"
+        : frame.geometry?.parts?.wingSegments && part.role === "wing"
           ? 0
           : undefined,
       axis: part.engineInstallation,
@@ -233,15 +209,14 @@ function primaryMounts(weaponId?: string): MountRecipe[] {
 
 const mountsFor = (frame: Airframe, parts: readonly CombatPartRecipe[]): MountRecipe[] => {
   const mounts = primaryMounts(frame.gun);
-  const fighter = fighterSheetFor(frame);
+  const fighter = frame.geometry?.parts?.fighter;
   if (fighter) {
     const [primary] = mounts.splice(0, 1);
     for (const partId of ["left_wing", "right_wing"]) {
       const wing = parts.find(part => part.id === partId)!;
-      const muzzleZ = fighterStationZ(fighter, fighter === spitfireVbSheet ? 49 : 86);
-      const muzzleY = (95 - (fighter === spitfireVbSheet ? 118 : 106)) * fighterUnit;
+      const muzzleZ = fighterStationZ(fighter.sheet, fighter.muzzleStation);
       mounts.push({ ...primary, id: "primary_" + partId, partId, count: 1,
-        offset: { x: wing.side * 85 * fighterUnit - wing.x!, y: muzzleY - wing.y!, z: muzzleZ - wing.z! } });
+        offset: { x: wing.side * fighter.muzzleX - wing.x!, y: fighter.muzzleY - wing.y!, z: muzzleZ - wing.z! } });
     }
   }
   if (frame.pioneerLayout) {
@@ -253,12 +228,7 @@ const mountsFor = (frame: Airframe, parts: readonly CombatPartRecipe[]): MountRe
   if (frame.bomb) mounts.push({ id: "bomb", partId: "bay", weaponId: frame.bomb, count: 1, arc: 360, baseAngle: 0, targetLayers: WEAPONS[frame.bomb].targetLayers ?? ["ground", "water"] });
   return mounts.map((mount) => ({
     ...mount,
-    ...(frame.geometryProfile === "ho229V2" && mount.id === "primary"
-      ? { count: 2, offset: { x: 0, y: .20, z: .34 }, barrelSpacing: .55 }
-      : {}),
-    ...(frame.geometryProfile === "fokkerDr1" && mount.id === "primary"
-      ? { offset: { x: 0, y: .2, z: .9 }, barrelSpacing: .2 }
-      : {}),
+    ...(frame.geometry?.parts?.primaryMount && mount.id === "primary" ? frame.geometry.parts.primaryMount : {}),
     centerline: ((fighter || frame.pioneerLayout) ? parts.find(part => part.id === mount.partId)?.centerline : undefined) ?? mountForPart(
       {
         id: mount.partId,

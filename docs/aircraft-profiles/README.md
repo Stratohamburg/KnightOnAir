@@ -2,6 +2,30 @@
 
 本目录保存每架参考真实历史原型的低模飞机三视图配准、左右对称校验、截面复核与实网格叠合验收记录。相关工程与审图规范见 [aircraft-reference-pipeline Skill](../../.agents/skills/aircraft-reference-pipeline/SKILL.md) 与 [程序化飞机规格](../../openspec/specs/rendering/procedural-aircraft/spec.md)。
 
+## 变体数据归属
+
+每个精确变体都在 `src/data/aircraft-references/<variant-id>/` 下拥有独立的 `profile.ts`、`sources.ts`、`sheet.ts`、`contours.ts`、`sections.ts`、`evidence.ts` 和 `acceptance.ts`。审图入口位于 `src/content/2d/<variantId>ReviewPlate.ts`，装配入口位于 `src/content/3d/<variantId>Model.ts`。复杂机型可以在自己的目录下增加 `parts/`、`anchors/`、`damage/`、`effects/` 和 `mesh-overlay/`。
+
+`profile.ts` 保存四阶段台账和 preview / production 门。原图配准、专属测量、独立左右描线、校正轮廓、部件定位、证据矩阵、H5 revision、损伤归属、效果锚点和网格验收都归属于该变体。共享代码只提供类型、坐标配准、基础绘制和网格算法、资源租赁、锚点解析、效果注册、索引接口与校验器。共享算法必须接收完整的变体数据，不能按机型 ID 或 profile 名称选择几何内容。四阶段文档和模板位于 [aircraft-reference-pipeline references](../../.agents/skills/aircraft-reference-pipeline/references/)。
+
+七个基础文件不是上限。遇到双尾梁、多发动机、浮筒、复杂张线、可动座舱、分段操纵面或其他无法由当前字段表达的结构时，在该机型目录下增加有明确含义的专属文件夹或文件，例如 `engines/`、`booms/`、`floats/`、`rigging/`、`cockpit/`、`control-surfaces/` 和 `stations/`。先回到阶段一登记新增 schema、文件归属和 artifact 路径，再继续资料收集。新增内容必须由该机型的 evidence、H5 或 acceptance 记录引用，不能为了复用字段而塞入无关字段，也不能上移到跨机型共享表。文件职责和 companion 入口的完整定义以 [aircraft-profile-template.md](../../.agents/skills/aircraft-reference-pipeline/references/aircraft-profile-template.md) 为准。
+
+可跨机型复用的错误经验集中记录在 [LESSONS_LEARNED.md](../../.agents/skills/aircraft-reference-pipeline/LESSONS_LEARNED.md)。机型自己的事实、偏差和修正仍记录在该机型的 `evidence.ts`、`acceptance.ts` 和 `discrepancyLog`。每个 `profile.ts` 用 `lessonRefs` 记录本次审查适用的 `ARP-L###` 经验，阶段校验器会检查这些 ID 是否存在。
+
+除了四个阶段文档，流程还使用三份配套规范。先用 [aircraft-profile-template.md](../../.agents/skills/aircraft-reference-pipeline/references/aircraft-profile-template.md) 建立文件归属和阶段台账，再在资料面板完成后用 [module-edge-record.md](../../.agents/skills/aircraft-reference-pipeline/references/module-edge-record.md) 记录部件边界、站位、截面和接缝，最后在 H5 审核和实网格验收时使用 [three-view-checklist.md](../../.agents/skills/aircraft-reference-pipeline/references/three-view-checklist.md)。三份规范提供记录和检查内容，是否进入下一阶段仍由 `profile.ts` 的阶段状态决定。
+
+| 文件 | 职责 |
+| --- | --- |
+| `profile.ts` | 变体身份、四阶段台账、revision、artifact 路径和生成门 |
+| `sources.ts` | 资料来源、资料用途和正视 / 侧视 / 俯视配准面板 |
+| `sheet.ts` | 已确认坐标系、测量数据和本机型生成输入 |
+| `contours.ts` | 左右独立原始描线、校正轮廓、容差和对称处理 |
+| `sections.ts` | 截面、站位、部件边界、开口、间隙和结构接缝 |
+| `evidence.ts` | 证据矩阵、部件清单、来源到决定的关系和差异记录 |
+| `acceptance.ts` | H5 审核引用、网格叠合、锚点、损伤归属、效果点和阶段四验收 |
+
+审图入口和装配入口分别由 `src/content/2d/<variantId>ReviewPlate.ts` 与 `src/content/3d/<variantId>Model.ts` 负责。新增专属文件必须登记在 `profile.ts`，并由对应证据、截面或验收记录引用。
+
 在原型校验台打开已装配机型的 3D 模型，展开「特效挂点与可损蒙皮 · 三视图」。俯视、正视和侧视共用编号，下方列出部件挂点 ID、节点局部坐标、朝向、强度和配置近似点。线框来自本次装配登记的可损表面。
 
 ## 已建档机型索引

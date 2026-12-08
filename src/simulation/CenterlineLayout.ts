@@ -1,10 +1,7 @@
-import { stationZ, wingBays, wings } from "../data/fokkerDr1Sheet";
 import { hoTopology } from "./Ho229Layout";
-import { hoZ } from "../data/ho229V2Sheet";
 import type { Airframe } from "../data/aircrafts";
 import type { Point3 } from "../content/3d/anchors";
 import type { Part, PartRole, Slot } from "./types";
-import { aircraftGeometryProfile } from "../content/3d/airframeShape";
 
 export type CenterlineKind = "fuselage" | "wing" | "tail" | "engine" | "connector" | "pod";
 export type CenterlineProfile = "straight" | "up" | "down" | "gull" | "inverted-gull";
@@ -201,10 +198,10 @@ export function layerForPart(part: Pick<Part, "role" | "kind">): CenterlineMount
 }
 
 export function defaultTopology(frame: Airframe): AircraftTopology {
-  if (frame.geometryProfile === "ho229V2") return hoTopology();
+  if (frame.geometry?.layout === "flyingWing") return hoTopology();
   const centerlines: CenterlineDefinition[] = [];
   const connections: CenterlineConnection[] = [];
-  const geometry = aircraftGeometryProfile(frame.geometryProfile);
+  const geometry = frame.geometry;
   const fuselageNodes = [
     { id: "nose", station: frame.length * .31, section: { width: .22, height: .2 } },
     { id: "cockpit", station: frame.length * .11, section: { width: .75, height: .72 } },
@@ -233,7 +230,7 @@ export function defaultTopology(frame: Airframe): AircraftTopology {
       const rootOffset = layerProfile?.rootOffset ?? frame.wingspan * .06;
       const spanScale = layerProfile?.spanScale ?? geometry?.wing.spanScale ?? 1;
       const rootSpan = Math.max(.1, frame.wingspan * .5 - rootOffset);
-      const bays = geometry?.id === "fokkerDr1" ? wingBays(wings[layer]) : undefined;
+      const bays = layerProfile?.bays;
       centerlines.push({
         id,
         kind: "wing",
@@ -306,7 +303,7 @@ export function mountForPart(
   options: Partial<CenterlineMount> = {},
 ): CenterlineMount {
   const side = part.side ?? (part.slot === "leftWing" ? -1 : part.slot === "rightWing" ? 1 : 0);
-  const wingRootFactor = aircraftGeometryProfile(frame.geometryProfile)?.layout === "flyingWing" ? .17 : .23;
+  const wingRootFactor = frame.geometry?.layout === "flyingWing" ? .17 : .23;
   const wingId = `${side < 0 ? "left" : "right"}-wing-0`;
   const lineId = options.lineId ?? (part.slot === "leftWing" || part.slot === "rightWing" ? wingId : part.slot === "tail" ? "tail" : "fuselage");
   const station = options.station ?? (part.slot === "nose" ? frame.length * .31 : part.slot === "tail" ? 0 : part.slot === "bottom" ? 0 : part.slot === "top" ? frame.length * .08 : part.slot === "leftWing" || part.slot === "rightWing" ? frame.wingspan * .17 : 0);
@@ -334,17 +331,11 @@ export function mountForUpgrade(
   structureLength?: number,
 ): CenterlineMount {
   const side = part.side ?? (part.slot === "leftWing" ? -1 : part.slot === "rightWing" ? 1 : 0);
-  if (frame.geometryProfile === "ho229V2" && part.slot === "tail") {
-    return { lineId: "fuselage", station: hoZ(650), segmentRole: "mount", layer: layerForPart(part) };
+  if (frame.geometry?.upgradeTailStation !== undefined && part.slot === "tail") {
+    return { lineId: "fuselage", station: frame.geometry.upgradeTailStation, segmentRole: "mount", layer: layerForPart(part) };
   }
-  if (frame.geometryProfile === "fokkerDr1" && !id.endsWith("wing_segment")) {
-    const location = {
-      radiator: { x: 0, y: -.12, z: stationZ(68) },
-      cooling_loop: { x: 0, y: .34, z: stationZ(150) },
-      ammo: { x: 0, y: .43, z: stationZ(76) },
-      heavy_armor: { x: 0, y: .05, z: stationZ(104) },
-      bomb_bay: { x: 0, y: -.46, z: stationZ(102) },
-    }[id];
+  if (frame.geometry?.upgradeMounts && !id.endsWith("wing_segment")) {
+    const location = frame.geometry.upgradeMounts[id];
     if (location) return {
       lineId: "fuselage", station: location.z,
       offset: { x: location.x, y: location.y, z: 0 },

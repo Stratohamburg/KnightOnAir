@@ -1,19 +1,19 @@
 import { installedWingBays, placedWing, wingRefitProfile } from "../../simulation/WingRefit";
 import * as THREE from "three";
-import { fighterSpan, fighterStationZ, fighterUnit, type BodyRing, type FighterSheet, type SurfaceRib, ribAt, wingRibs } from "../../data/pistonFighterSheets";
+import { fighterSpan, fighterStationZ, fighterUnit, type BodyRing, type FighterSheet, type SurfaceRib, ribAt, wingRibs } from "../../data/aircraft-references/shared/fighterSheet";
 import { partFromRecipe } from "../../simulation/parts";
 import type { AircraftModelContext, AircraftVisualFrame } from "./aircraftModels";
 import type { ReferenceAircraft } from "./AircraftFactory";
 import { partAnchor } from "./anchors";
 import { loft, type Vertex } from "./sectionLoft";
 
-export { fighterUnit } from "../../data/pistonFighterSheets";
+export { fighterUnit } from "../../data/aircraft-references/shared/fighterSheet";
 const segments = 24;
 const mix = THREE.MathUtils.lerp;
 
 export function fighterFrame(sheet: FighterSheet): AircraftVisualFrame {
   const a = sheet.assembly;
-  return { id: a.frameId, liveryId: a.profile === "spitfireVb" ? "falcon-13-olive" : "dragonfly-06-jade", geometryProfile: a.profile, era: "ww2", shape: "plane",
+  return { id: a.frameId, liveryId: a.model.liveryId, geometryProfile: a.profile as AircraftVisualFrame["geometryProfile"], era: "ww2", shape: "plane",
     name: sheet.title, role: "单发螺旋桨战斗机", color: a.color, accent: a.trim,
     wingspan: fighterSpan, length: a.length * fighterUnit, liftCenterY: .1, liftCenterZ: .45 };
 }
@@ -48,7 +48,7 @@ export function createFighterPreview(sheet: FighterSheet): ReferenceAircraft {
 
 export function buildPistonFighter(ctx: AircraftModelContext, sheet: FighterSheet) {
   const a = sheet.assembly;
-  const spit = a.profile === "spitfireVb";
+  const spec = a.model;
   // Author in registered plate coordinates. Positive lateral distance is port
   // in the nose-on camera. The model roots own anchors in game units.
   const point = (x: number, ordinate: number, station: number): Vertex =>
@@ -84,13 +84,13 @@ export function buildPistonFighter(ctx: AircraftModelContext, sheet: FighterShee
     })));
   const bodyRows: BodyRing[] = [...a.body, ...sheet.aftSections.map(r =>
     [r.station,(r.right-r.left)/2,r.deck,r.belly] as BodyRing)].sort((a,b)=>a[0]-b[0]);
-  const spinnerEnd = spit ? 26 : 16;
-  const cowlEnd = spit ? 108 : 56;
+  const spinnerEnd = spec.cowlingUsesEngineMaterial ? 26 : 16;
+  const cowlEnd = spec.cowlingUsesEngineMaterial ? 108 : 56;
   add(engine.datum,"spinner",()=>shell(bodyRows.filter(r=>r[0]<=spinnerEnd)),metal);
-  add(engine.datum,"engine-cowling",()=>shell(bodyRows.filter(r=>r[0]>=spinnerEnd && r[0]<=cowlEnd)),spit ? engine.material : dark);
+  add(engine.datum,"engine-cowling",()=>shell(bodyRows.filter(r=>r[0]>=spinnerEnd && r[0]<=cowlEnd)),spec.cowlingUsesEngineMaterial ? engine.material : dark);
   add(center.datum,"fuselage",()=>shell(bodyRows.filter(r=>r[0]>=cowlEnd)),center.material);
   add(center.datum,"canopy",()=>shell(a.canopy,true),glass);
-  for (const i of spit ? [2,6] : [2,4,6]) {
+  for (const i of spec.canopyFrameIndices) {
     const [s,w,h,l] = a.canopy[i];
     add(center.datum,"canopy-frame-"+i,()=>shell([[s-.6,w+.35,h-.35,l],[s+.6,w+.35,h-.35,l]],true),center.material);
   }
@@ -127,7 +127,6 @@ export function buildPistonFighter(ctx: AircraftModelContext, sheet: FighterShee
     const v = (c: number,upper: boolean) => point(r[0],ribY(r,c,upper),mix(r[1],r[2],c)-14);
     return [...chordSamples.map(c=>v(c,true)),...chordSamples.slice(1,-1).reverse().map(c=>v(c,false))];
   }));
-  const foldSpan = 204;
   for (const port of [true,false]) {
     const bays = installedWingBays(ctx.actor.parts, port ? 1 : -1);
     const layout = bays.length ? placedWing(wingRefitProfile(ctx.frame.id)!, bays) : undefined;
@@ -160,7 +159,7 @@ export function buildPistonFighter(ctx: AircraftModelContext, sheet: FighterShee
       const fromMetres = ([x,f,b,h,l]: SurfaceRib): SurfaceRib => [x/fighterUnit,
         a.length/2-f/fighterUnit+14,a.length/2-b/fighterUnit+14,95-h/fighterUnit,95-l/fighterUnit];
       add(wingSpace,"main-wing",()=>skin(layout.inboard.map(fromMetres)),wing.material);
-      add(wingSpace,spit ? "outer-wing" : "folding-tip",()=>skin(layout.outboard.map(fromMetres)),wing.material);
+      add(wingSpace,spec.wingTerminalPart,()=>skin(layout.outboard.map(fromMetres)),wing.material);
       for (const [index,{part: bay,section}] of layout.panels.entries()) {
         const owner = part(bay.id);
         const panel = add(owner.datum,"wing-extension-"+index,()=>skin(section.map(fromMetres)),owner.material);
@@ -169,41 +168,40 @@ export function buildPistonFighter(ctx: AircraftModelContext, sheet: FighterShee
         ctx.effectSites.addWingFlow(bay.id,"surface",panel);
       }
     }
-    if (spit) {
+    if (spec.wingAttachment === "cannon-fairing") {
       if (!layout) add(wingSpace,"main-wing",()=>skin(ribs),wing.material);
-      rod(wingSpace,"cannon-fairing",point(85,118,83),point(85,118,49),2.3,dark,.85);
     } else {
+      const foldSpan = spec.foldSpan!;
       const seam = ribAt(ribs,foldSpan);
       if (!layout) add(wingSpace,"main-wing",()=>skin([...ribs.filter(r=>r[0]<foldSpan),seam]),wing.material);
       if (!layout) add(wingSpace,"folding-tip",()=>skin([seam,...ribs.filter(r=>r[0]>foldSpan)]),wing.material);
-      if (ctx.actor.weapons.some(weapon => weapon.partId === wing.owner.id))
-        rod(wingSpace,"wing-cannon",point(85,106,101),point(85,106,86),1.3,dark);
     }
+    const attachment = spec.wingAttachmentGeometry;
+    if (spec.wingAttachment === "cannon-fairing" || ctx.actor.weapons.some(weapon => weapon.partId === wing.owner.id))
+      rod(wingSpace,spec.wingAttachment,point(...attachment.from),point(...attachment.to),attachment.radius,dark,attachment.endRadius);
     const skinPoint = (x: number, planY: number): Vertex => {
       const r = ribAt(ribs,x);
       const chord = THREE.MathUtils.clamp((planY-r[1])/(r[2]-r[1] || 1),0,1);
       return wingPoint(x,ribY(r,chord,true)-.2,planY-14);
     };
-    const hingeInner = spit ? 114 : 100, hingeOuter = spit ? 202 : 210;
-    const hingeFore = spit ? 176 : 142, hingeTip = spit ? 159 : 130;
+    const { inner: hingeInner, outer: hingeOuter, fore: hingeFore, tip: hingeTip } = spec.aileron;
     rod(wingSpace,"aileron-hinge",skinPoint(hingeInner,hingeFore),skinPoint(hingeOuter,hingeTip),.42,dark);
     rod(wingSpace,"aileron-inner-edge",skinPoint(hingeInner,hingeFore),skinPoint(hingeInner,ribAt(ribs,hingeInner)[2]),.42,dark);
-    if (!spit) {
-      const r = ribAt(ribs,foldSpan);
+    if (spec.foldSpan !== undefined) {
+      const r = ribAt(ribs,spec.foldSpan);
       for(let i=1;i<chordSamples.length;i++) {
         const prev = mix(r[1],r[2],chordSamples[i-1]), next = mix(r[1],r[2],chordSamples[i]);
-        rod(wingSpace,"fold-line-"+i,skinPoint(foldSpan,prev),skinPoint(foldSpan,next),.37,metal);
+        rod(wingSpace,"fold-line-"+i,skinPoint(spec.foldSpan,prev),skinPoint(spec.foldSpan,next),.37,metal);
       }
     }
-    for (let i=0;i<(spit?3:1);i++) {
-      const s = spit ? 32+i*13 : 48;
-      const x = (port ? 1 : -1)*(spit ? 15 : 21);
-      rod(engine.datum,"exhaust-"+(port?"port-":"starboard-")+i,point(x,spit?90:110,s),
-        point(x+(port?2:-2),spit?92:112,s+8),spit?2.1:2.5,dark);
+    for (let i=0;i<spec.exhaust.count;i++) {
+      const s = spec.exhaust.firstStation + i * spec.exhaust.stationStep;
+      const x = (port ? 1 : -1) * spec.exhaust.xMagnitude;
+      rod(engine.datum,"exhaust-"+(port?"port-":"starboard-")+i,point(x,spec.exhaust.yStart,s),
+        point(x+(port?2:-2),spec.exhaust.yEnd,s+spec.exhaust.stationEndOffset),spec.exhaust.radius,dark,spec.exhaust.endRadius);
     }
     // Conform the national marking to the upper skin at its actual span and chord.
-    const markX = spit ? 151 : 145;
-    const markZ = spit ? 121 : 113;
+    const { x: markX, z: markZ } = spec.marking;
     const disc = (radius: number, color: string, layer: number) => {
       const make = () => {
         const v: number[] = [], indices: number[] = [];
@@ -224,40 +222,34 @@ export function buildPistonFighter(ctx: AircraftModelContext, sheet: FighterShee
       };
       add(wingSpace,"roundel-"+layer,make,ctx.paint(color));
     };
-    if (spit) { disc(17,"#263954",0); disc(6,"#a24039",1); }
-    else disc(17,"#a43730",0);
+    for (const layer of spec.marking.layers) disc(layer.radius, layer.color, layer.layer);
     if (port) {
-      const y = spit ? 121 : ribY(ribAt(ribs,186),0,true);
-      if(spit) rod(wingSpace,"pitot-strut",wingPoint(183,110,98),wingPoint(184,y,98),.8,dark);
-      rod(wingSpace,"pitot",wingPoint(spit ? 184 : 186,y,spit ? 98 : 79),wingPoint(spit ? 184 : 186,y,spit ? 89 : 56),.8,dark,.48);
+      const y = spec.pitot.y || ribY(ribAt(ribs,spec.pitot.x),0,true);
+      if (spec.pitot.strut) rod(wingSpace,"pitot-strut",wingPoint(spec.pitot.strut.x,spec.pitot.strut.y,spec.pitot.strut.station),wingPoint(spec.pitot.x,y,spec.pitot.station),.8,dark);
+      rod(wingSpace,"pitot",wingPoint(spec.pitot.x,y,spec.pitot.station),wingPoint(spec.pitot.x,y,spec.pitot.endStation),.8,dark,.48);
     }
-    if (spit) {
-      const offset = port ? 40 : 38;
-      const radius = port ? 5.5 : 14.5;
+    for (const cooler of spec.coolers.filter(cooler => (cooler.name === "oil") === port)) {
+      const { offset, radius, station: s, endStation: end, height: h, middle: mid } = cooler;
       // Inlet rim and recessed dark core are separate from the outer casing.
       const ring = (s: number, width: number, height: number, mid: number): Vertex[] => {
-        const count = port ? 20 : 8;
+        const count = cooler.shape === "round" ? 20 : 8;
         return Array.from({length:count},(_,i) => {
           const angle=i*2*Math.PI/count;
-          const coord=(n:number)=>port ? n : Math.sign(n)*Math.abs(n)**.24;
+          const coord=(n:number)=>cooler.shape === "round" ? n : Math.sign(n)*Math.abs(n)**.24;
           return point(offset+width*coord(Math.cos(angle)),mid-height*coord(Math.sin(angle)),s);
         });
       };
-      const s = port ? 102 : 124;
-      const end = port ? 139 : 170;
-      const h = port ? 5.5 : 7;
-      const mid = port ? 132.5 : 133;
-      add(wingSpace,"cooler-"+(port?"oil":"radiator"),()=>loft([ring(s,radius,h,mid),ring(s+9,radius,h,mid),ring(end,radius*.85,h*.50,mid-3)],false,true),wing.material);
+      add(wingSpace,"cooler-"+cooler.name,()=>loft([ring(s,radius,h,mid),ring(s+9,radius,h,mid),ring(end,radius*.85,h*.50,mid-3)],false,true),wing.material);
       add(wingSpace,"cooler-lip-"+port,()=>loft([ring(s,radius*.79,h*.73,mid),ring(s,radius,h,mid)],false,false),metal);
       add(wingSpace,"cooler-inlet-"+port,()=>loft([ring(s+2,radius*.79,h*.73,mid),ring(s,radius*.79,h*.73,mid)],true,false),dark);
     }
   }
-  const mast = spit ? [208,72,208,45] : [165,65,160,36];
+  const mast = spec.mast;
   rod(center.datum,"antenna-mast",point(0,mast[1],mast[0]),point(0,mast[3],mast[2]),1.2,metal,.55);
-  const wheelStation = spit ? 358 : 331;
-  const wheelY = spit ? 116 : 108.5;
+  const wheelStation = spec.wheel.station;
+  const wheelY = spec.wheel.y;
   rod(tail.datum,"tailwheel-strut",point(0,wheelY-8,wheelStation-3),point(0,wheelY,wheelStation),1.1,metal);
   const wheel = add(tail.datum,"tailwheel",()=>new THREE.CylinderGeometry(3.2*fighterUnit,3.2*fighterUnit,2.2*fighterUnit,12).rotateZ(Math.PI/2),dark);
   wheel.position.set(...point(0,wheelY,wheelStation));
-  if (!spit) rod(tail.datum,"arrestor-hook",point(0,109,278),point(0,125,300),1.2,metal);
+  if (spec.tailHook) rod(tail.datum,"arrestor-hook",point(...spec.tailHook.from),point(...spec.tailHook.to),1.2,metal);
 }

@@ -470,16 +470,17 @@ describe("aerodynamic banking and enemy handling", () => {
   });
 
   it("spawns the first available chase role from a safe rear bearing", () => {
-    const w = new World(simulationFrames[0], 42, { supply: false });
+    const w = new World(simulationFrames[0], 42, { sortieMode: "patrol", waveEconomy: true, supply: false });
     w.isSpawnVisible = () => false;
+    w.player.invulnerable = 100;
     w.player.weapons = [];
-    for (let i = 0; i < 720; i++) w.frame(RULES.step);
-    const rear = w.enemies.some((enemy) => {
-      if (enemy.layer !== "air") return false;
-      const along = (enemy.x - w.player.x) * Math.sin(w.player.heading) +
-        (enemy.z - w.player.z) * Math.cos(w.player.heading);
-      return along < -30;
-    });
+    let rear = false;
+    for (let i = 0; i < 20 * 60 && !rear; i++) {
+      w.frame(RULES.step);
+      rear = w.enemies.some(enemy => enemy.layer === "air" && enemy.age <= RULES.step &&
+        (enemy.x - w.player.x) * Math.sin(w.player.heading) +
+        (enemy.z - w.player.z) * Math.cos(w.player.heading) < -30);
+    }
     expect(rear).toBe(true);
   });
 

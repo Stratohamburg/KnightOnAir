@@ -49,6 +49,30 @@
 - **WHEN** 页面配置引用一个 2D 组件 ID
 - **THEN** 2D 内容库返回对应组件和渲染器，组件状态不混入全局页面模板
 
+### Requirement: Aircraft reference and runtime ownership
+
+真实飞机变体的运行时内容 MUST 使用已经通过 aircraft-reference-pipeline 阶段门的机型专属 profile 和 builder。机型专属目录 MUST 保存原图登记、测量、独立轮廓、校正轮廓、部件与站位、证据、H5 审核、差异记录、网格验收和机型专属几何决策。runtime content library MUST 只负责已注册模型的工厂实例化、`ContentCatalog` 资源租赁、锚点和效果挂点解析、配置的 gameplay fittings、损伤表面以及实例生命周期。
+
+运行时共享代码 MUST NOT 按机型 ID、profile 名称、机型家族或时代选择历史几何、部件布局、站位、锚点、损伤归属或验收数据。`ContentCatalog` MUST 只缓存专属 builder 显式请求的资源，不能推断外形或为未知机型创建默认机体。缺少参考记录时 MUST 返回对应 reference 阶段补齐，不能用通用机体、家族默认值或 runtime fallback 代替。
+
+#### Scenario: Registered dedicated aircraft model
+
+- **WHEN** 一个真实飞机变体需要进入机库或战斗
+- **THEN** `AircraftFactory` 只解析该变体已通过阶段门的专属 builder，使用其显式轮廓、部件、锚点和损伤数据创建实例
+- **AND** 机型的原图、测量和 H5 决策仍从该变体目录读取
+
+#### Scenario: Missing reference record
+
+- **WHEN** builder 缺少一个部件边界、站位、锚点、损伤区域或网格验收记录
+- **THEN** 该变体停留在所属 reference 阶段并阻止 production model registration
+- **AND** runtime content library 不得用家族默认值、集中式规格表、通用 fitting 或未知机型 fallback 补齐
+
+#### Scenario: Runtime resource reuse
+
+- **WHEN** 多个已通过阶段门的同型飞机进入场景
+- **THEN** 各自的专属 builder 显式请求共享几何和静态材质，实例独立持有姿态、损伤和生命周期状态
+- **AND** `ContentCatalog` 只负责缓存和释放租约，不承担跨机型的几何规格决策
+
 ### Requirement: Shared 3D anchor contract
 
 部件、武器挂点、发动机出口、烟雾锚点、命中特效锚点和碎屑脱落锚点 MUST 使用统一的局部三维锚点格式。玩家和敌人 MUST 使用同一个局部到世界变换，包含实体位置、heading、bank、局部高度、局部旋转和实体速度。

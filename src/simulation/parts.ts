@@ -1,11 +1,9 @@
-import { bayOutline, sheetSpan, stationZ, unit, wingOutline, wingSegments } from "../data/fokkerDr1Sheet";
 import type { Airframe } from "../data/aircrafts";
-import { fighterStationZ, fighterUnit, spitfireVbSheet, zero21Sheet } from "../data/pistonFighterSheets";
 import { applyHoPanelLayout } from "./Ho229Layout";
 import type { Part, PartRole, Slot } from "./types";
 import type { CenterlineMount } from "./CenterlineLayout";
 import { applyCenterlineLayout, lineExtension, type AircraftTopology } from "./CenterlineLayout";
-import { aircraftGeometryProfile, FUSELAGE_SECTIONS, mainWing, wingSection, WING_TIP_START } from "../content/3d/airframeShape";
+import { FUSELAGE_SECTIONS, mainWing, wingSection, WING_TIP_START } from "../content/3d/airframeShape";
 
 export interface PartRecipe {
   role?: PartRole;
@@ -102,18 +100,16 @@ export function refreshPartLayout(parts: Part[], wingspan: number, length: numbe
 }
 
 export function refreshAirframeSilhouette(parts: Part[], wingspan: number, length: number, width: number, tiers: number, wingLength = length, sideWingspans?: { left: number; right: number }, frame?: Airframe | string) {
-  const frameId = typeof frame === "string" ? frame : frame?.geometryProfile;
-  if (frameId === "ho229V2") {
+  const geometry = typeof frame === "object" ? frame.geometry : undefined;
+  if (geometry?.layout === "flyingWing") {
     const baseSpan = wingspan - lineExtension(parts, "left-wing-0") - lineExtension(parts, "right-wing-0");
     return applyHoPanelLayout(parts, baseSpan);
   }
-  const geometry = aircraftGeometryProfile(frameId);
   const earlyWingZ = typeof frame === "object" ? frame.pioneerLayout?.wingZ : undefined;
-  const fighter = frameId === "spitfireVb" ? spitfireVbSheet : frameId === "zero21" ? zero21Sheet : undefined;
   for (const part of parts) {
     if (part.id === "center_body") {
       const sections = geometry?.fuselage.sections ?? FUSELAGE_SECTIONS;
-      const bodyWidth = geometry?.id === "fokkerDr1" ? geometry.fuselage.width : width;
+      const bodyWidth = geometry?.fuselage.width ?? width;
       part.silhouette = sections.slice(1).map(([end, endWidth], index) => {
         const [start, startWidth] = sections[index];
         return [
@@ -124,46 +120,17 @@ export function refreshAirframeSilhouette(parts: Part[], wingspan: number, lengt
         ];
       });
     }
-    if (part.role === "wing") part.layeredWing = tiers > 1 || geometry?.id === "fokkerDr1";
-    if (geometry?.id === "fokkerDr1" && part.role === "wing") {
-      const segment = wingSegments.find(candidate => candidate.id === part.id);
-      if (segment) {
-        const span = (segment.side < 0 ? sideWingspans?.left : sideWingspans?.right) ?? wingspan;
-        const offset = segment.role === "tip" ? lineExtension(parts, segment.lineId) : 0;
-        part.silhouette = [bayOutline(wingOutline(segment.wing), segment.start, segment.end)
-          .map(([x,s]) => ({ x: segment.side * (x * span / sheetSpan + offset),
-            y: segment.wing.height * unit, z: stationZ(s) }))];
-        continue;
-      }
-      const mount = part.centerline;
-      if (mount?.segmentRole === "insert" && mount.segmentLength) {
-        const terminal = wingSegments.find(candidate => candidate.lineId === mount.lineId && candidate.role === "tip");
-        if (terminal) {
-          const side = terminal.side;
-          const half = mount.segmentLength / 2;
-          const { height, leading, trailing } = terminal.wing;
-          part.silhouette = [[[-half,leading],[half,leading],[half,trailing],[-half,trailing]]
-            .map(([x,s]) => ({x: part.x + side*x, y: height * unit, z: stationZ(s)}))];
-          continue;
-        }
-      }
-    }
+    if (part.role === "wing") part.layeredWing = tiers > 1 || Boolean(geometry?.wing.layers?.length && geometry.wing.layers.length > 1);
+    if (part.role === "wing" && geometry?.customSilhouette?.(part, {
+      parts,
+      wingspan,
+      length,
+      wingLength,
+      sideWingspans,
+      lineExtension: (lineId) => lineExtension(parts, lineId),
+    })) continue;
     if (/^(left|right)_wing(_tip)?$/.test(part.id)) {
       const side = part.side ?? 1;
-      if (fighter) {
-        const ribs = fighter.readings.plan.map(([sheetX, leftFore, leftAft, rightFore, rightAft]) => ({
-          x: side * (250 - sheetX) * fighterUnit,
-          fore: fighterStationZ(fighter, (leftFore + rightFore) / 2 - 14),
-          aft: fighterStationZ(fighter, (leftAft + rightAft) / 2 - 14),
-        }));
-        const root = { ...ribs.at(-1)!, x: 0 };
-        ribs.push(root);
-        part.silhouette = [[
-          ...ribs.map(({x, fore}) => ({ x, y: part.y ?? 0, z: fore })),
-          ...ribs.reverse().map(({x, aft}) => ({ x, y: part.y ?? 0, z: aft })),
-        ]];
-        continue;
-      }
       const sideSpan = side < 0 ? sideWingspans?.left ?? wingspan : sideWingspans?.right ?? wingspan;
       const tip = part.id.endsWith("_tip");
       const hasTip = parts.some(({ id }) => id === `${part.id}_tip`);
@@ -175,8 +142,7 @@ export function refreshAirframeSilhouette(parts: Part[], wingspan: number, lengt
       for (let tier = 0; tier < layerCount; tier++) {
         const layer = profile?.layers?.[tier];
         const base = mainWing(sideSpan * (layer?.spanScale ?? profile?.spanScale ?? 1), wingLength, side);
-        if (geometry?.layout === "flyingWing") base.rootX = 0;
-        else if (layer?.rootOffset !== undefined) base.rootX = side * layer.rootOffset;
+        if (layer?.rootOffset !== undefined) base.rootX = side * layer.rootOffset;
         const fallbackY = tier === 0 ? -.02 : tier * (profile?.tierGap ?? .8) - .02;
         const fallbackZ = (earlyWingZ ?? profile?.rootZ ?? base.z) - tier * .12;
         part.silhouette.push(wingSection({

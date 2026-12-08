@@ -5,7 +5,9 @@ description: Apply KnightOnAir's runtime content library rules when creating or 
 
 # Runtime Content Library
 
-Use this skill for any new or refactored dynamic content in KnightOnAir, including aircraft visuals, weapons, projectiles, muzzle effects, impact effects, smoke, debris, terrain-facing markers, HUD elements, radar contacts, labels, overlays, and reusable icons.
+Use this skill for any new or refactored dynamic content in KnightOnAir, including runtime aircraft instance visuals, weapons, projectiles, muzzle effects, impact effects, smoke, debris, terrain-facing markers, HUD elements, radar contacts, labels, overlays, and reusable icons. Use the aircraft-reference-pipeline skill for the aircraft variant's source evidence, measured geometry, H5 review and dedicated builder before this runtime skill is applied.
+
+This skill is not the primary workflow for creating or regenerating a real aircraft variant. When a task mentions a new aircraft, a rebuilt aircraft, a three-view plate, H5 data, source measurements, contours, sections, part placement or a dedicated builder, route the task to `aircraft-reference-pipeline` and stop at the runtime boundary. Load this skill only for the post-approval handoff that registers an accepted builder or implements runtime effects, anchors, resource leases and instance lifecycle.
 
 Follow the existing design contract before tuning visual intensity. Trace a missing effect through its source event, configured part, local anchor, material, pool and lifetime, then restore the prescribed behavior. Do not introduce extra particles, repeated emitters, longer lifetimes or additional effect layers only to amplify a symptom. New visual output requires a corresponding documented damage state, event, anchor or lifecycle rule.
 
@@ -17,7 +19,7 @@ Read the governing spec before changing code.
 
 Classify every requested object into one of three libraries.
 
-- The 3D content library owns shared geometry, static materials, aircraft factories, projectile geometry, scene nodes, and local three-dimensional anchors.
+- The 3D content library owns runtime-shared geometry resources, static materials, aircraft factories for registered variant builders, projectile geometry, scene nodes, and local three-dimensional anchors.
 - The effects library owns effect profiles, emissive bursts, emissive particles, smoke, sparks, impact residue, trails, explosions, and debris.
 - The 2D content library owns DOM or SVG components, HUD view models, icons, labels, radar contacts, edge threats, feedback lists, buttons, and overlays.
 
@@ -29,6 +31,16 @@ Keep simulation independent from Three.js and DOM.
 - Effects must not directly modify health, parts, flight state, or other simulation state.
 
 Use content IDs and pure data descriptors. Do not place Three.js objects, DOM nodes, mutable uniforms, or runtime state in data configuration.
+
+## Aircraft reference boundary
+
+For a real aircraft variant, this skill owns the runtime boundary after the aircraft-reference-pipeline gates have passed. It covers the `AircraftFactory` entry point, model registration, `ContentCatalog` leases, local anchor resolution, effect-site registration, damage surfaces, gameplay fittings, instance updates and disposal.
+
+The aircraft-reference-pipeline and the variant directory own the historical and measured source material. That includes original image paths, panel registration, independent raw traces, corrected contours, stations, sections, part boundaries, evidence, H5 revisions, discrepancy decisions, mesh overlay acceptance records and the dedicated variant builder. Those records and decisions must not be moved into this shared runtime library.
+
+`AircraftFactory` may call only a registered dedicated builder whose profile has passed the required stage gates. `ContentCatalog` caches resources explicitly requested by that builder. It must not infer an aircraft silhouette, select geometry from a family or era, or create a default model for an unknown variant. `aircraftFittings.ts` may assemble configured gameplay equipment that the dedicated builder leaves to the runtime boundary, but it cannot replace historically measured airframe geometry or an H5-approved part.
+
+Do not add branches keyed by aircraft ID, profile name, family or era to choose reference geometry, measurements, stations, anchors, damage ownership or acceptance data. When a variant needs a new structural record or runtime capability, extend that variant's directory and return to the reference-pipeline stage that owns the missing record before registering the builder.
 
 Use shared local anchors for parts, weapon mounts, engine outlets, smoke, hit effects, and detachable debris. Resolve world transforms through the common anchor transform with actor position, heading, bank, local height, local rotation, and inherited velocity.
 

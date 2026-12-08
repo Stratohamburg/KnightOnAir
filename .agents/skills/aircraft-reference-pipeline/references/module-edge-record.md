@@ -1,6 +1,8 @@
 # Module Edge Record
 
-Use this sheet between the outer-silhouette pass and procedural assembly. It is a compact record of the structural boundaries that can be checked in fixed views.
+Use this sheet after stage 2 source qualification and before stage 3 H5 approval to convert evidence into structural boundaries. Use it again during stage 4 mesh comparison to verify that the assembled projection still follows those boundaries. It is a compact record of the structural edges, stations and joins that can be checked in fixed views.
+
+The first pass writes variant-owned records to `sections.ts` and links the supporting decisions from `evidence.ts`. The second pass writes measured mesh deviations and discrepancy references to `acceptance.ts`. Do not use this sheet to approve a missing source or to invent a concealed dimension.
 
 ## Coordinate convention
 

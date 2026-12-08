@@ -1,4 +1,4 @@
-import { bodyRadius, elevatorHalf, finOutline, fokkerReviewViews, hull, hullAt, hullBays, mirroredOutline, rib, rudderPivot, tailplaneHalf, wingBays, wingOutline, wingPanels, wings } from "../../data/fokkerDr1Sheet";
+import { bodyRadius, elevatorHalf, finOutline, fokkerReviewViews, hull, hullAt, hullBays, mirroredOutline, rib, rudderPivot, tailplaneHalf, wingBays, wingOutline, wingPanels, wings } from "../../data/aircraft-references/fokker-dr1/sheet";
 
 const wingPaths = (view: "front" | "side" | "top") => wings.map(w => {
   const x = -w.span / 2;

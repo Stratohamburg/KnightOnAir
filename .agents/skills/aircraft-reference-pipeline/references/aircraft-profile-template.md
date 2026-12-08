@@ -2,6 +2,57 @@
 
 Use one record per real aircraft variant before editing the geometry profile or factory.
 
+## File ownership
+
+Store the record in the variant directory below. `profile.ts` owns identity, the four-stage ledger and the generation gates. The six sibling files are created with every variant and remain inside the same directory. Their records may be empty while a stage is blocked.
+
+```text
+src/data/aircraft-references/<variant-id>/
+├── profile.ts
+├── sources.ts
+├── sheet.ts
+├── contours.ts
+├── sections.ts
+├── evidence.ts
+└── acceptance.ts
+```
+
+The review plate belongs in `src/content/2d/<variantId>ReviewPlate.ts`. The builder belongs in `src/content/3d/<variantId>Model.ts`. Shared utilities may provide rendering or mesh operations, but they cannot own this variant's geometry or review decisions.
+
+Keep ownership aligned with the stages. `sources.ts` stores qualified source records and registered panels. `sheet.ts` stores the accepted projection frame, datum and variant measurements. `contours.ts` stores raw and corrected outlines. `sections.ts` stores cross-sections, module edges and structural stations. `evidence.ts` stores evidence rows, symmetry decisions, part inventory and discrepancy records. `acceptance.ts` stores generation gates, mesh overlays, anchors, damage ownership, effect landmarks and stage 4 acceptance.
+
+| Required file | Owns | Does not own |
+| --- | --- | --- |
+| `profile.ts` | Variant identity, stage ledger, revisions, artifact paths, generation gates and applicable `lessonRefs` | Duplicate geometry or source data |
+| `sources.ts` | Qualified sources and reproducible front, side and plan panel registration | Corrected outlines or mesh results |
+| `sheet.ts` | Accepted coordinate frame, measured dimensions and variant-specific generation inputs | Unsupported defaults or source qualification decisions |
+| `contours.ts` | Raw bilateral traces, corrected outlines, tolerances and symmetry records | Free-standing evidence claims |
+| `sections.ts` | Sections, stations, module edges, openings, gaps and structural joins | Runtime-only effects or damage behavior |
+| `evidence.ts` | Evidence matrix, part inventory, source links, constraints and discrepancy records | Generated mesh output |
+| `acceptance.ts` | H5 approval reference, mesh overlays, anchors, damage ownership, effect landmarks and stage 4 acceptance | New unreviewed geometry |
+
+The companion `src/content/2d/<variantId>ReviewPlate.ts` owns the variant review entry. The companion `src/content/3d/<variantId>Model.ts` owns the variant builder entry. Both may call shared low-level utilities only with explicit data from the variant directory.
+
+For a complex variant, split only the records that need their own review surface into `parts/`, `anchors/`, `damage/`, `effects/` or `mesh-overlay/` beneath the same variant directory. Keep geometry ownership, evidence ownership and review decisions inside that variant boundary. Link large rendered overlay assets from the repository's asset or documentation asset location instead of embedding them in shared profile code.
+
+The five directories above are examples of owned extension points. Add further variant-local files or directories when the aircraft requires engines, booms, floats, rigging, cockpit states, control-surface assemblies, station families or another structure that the base files cannot express. Register every extension in the stage artifact list and link it from the relevant evidence, section or acceptance record. If a type change is required, return to stage 1 and close later gates until the new record shape is defined.
+
+## Stage ledger
+
+Every profile carries an independent gate for each phase. A later phase can start only when the preceding phase is `passed`.
+
+| Stage | Status | Revision | Artifacts | Unresolved | Decision / reviewer |
+| --- | --- | --- | --- | --- | --- |
+| 1 · Data framework initialization | blocked / in-progress / ready-for-review / passed / rejected |  |  |  |  |
+| 2 · Source collection and confirmation | blocked / in-progress / ready-for-review / passed / rejected |  |  |  |  |
+| 3 · Abstract three-view and H5 approval | blocked / in-progress / ready-for-review / passed / rejected |  |  |  |  |
+| 4 · Dedicated 3D model generation | blocked / in-progress / ready-for-review / passed / rejected |  |  |  |  |
+
+Set preview and production generation to `closed` until stage 3 passes. When a later review finds an earlier-stage error, increment the owning stage revision, return that stage to `in-progress` or `rejected`, and close every dependent stage.
+
+## Lesson references
+
+Add `lessonRefs` to `profile.ts` as an array of `ARP-L###` IDs from [LESSONS_LEARNED.md](../LESSONS_LEARNED.md). Keep the concrete mismatch and correction in the variant-owned discrepancy or acceptance record. Use an empty array when no reusable lesson applies. A lesson reference records which prevention rules were relevant to this profile. It does not replace the local evidence, the stage decision or the acceptance measurement.
 ## Source
 
 | Field | Value |
@@ -13,6 +64,44 @@ Use one record per real aircraft variant before editing the geometry profile or 
 | Photo sources |  |
 | Source qualification | front / side / top / volume / engine / tail |
 
+## Registered source panel and three-view alignment
+
+Do not begin the corrected contour until each usable projection has its own registered panel. Keep the original panel in the same coordinate system as the H5 overlay.
+
+| View | Local asset or crop | Source dimensions | Crop rectangle | Rotation | Orientation | Panel origin | Scale | Datum | Source line width | Status |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Front |  |  |  |  |  |  |  |  |  | pending / registered |
+| Side |  |  |  |  |  |  |  |  |  | pending / registered |
+| Plan |  |  |  |  |  |  |  |  |  | pending / registered |
+
+The review plate must render these three original panels beneath the datum and corrected overlays. A source image shown below the plate does not establish registration. This record is self-contained and must remain valid when any example aircraft is removed.
+
+### Raw and corrected contour record
+
+Preserve the source tracing before any symmetry correction. Use stable part IDs across all views.
+
+| View | Part ID | Side | Source coordinates or ordered landmarks | Corrected contour | Tolerance | Evidence | Disposition |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Front |  | left / right / center |  |  |  |  | raw / corrected / pending |
+| Side |  | left / right / center |  |  |  |  | raw / corrected / pending |
+| Plan |  | left / right / center |  |  |  |  | raw / corrected / pending |
+
+A reflected contour cannot replace the raw left and right records. Record the mirror decision, supporting evidence and user disposition in the symmetry section.
+
+### H5 revision and approval
+
+| Field | Value |
+| --- | --- |
+| H5 revision |  |
+| Profile status | research / h5-draft / approved |
+| Required fields still unresolved |  |
+| User review decision |  |
+| Decision date |  |
+| Approved source and pose |  |
+| Preview gate | closed / open |
+| Production gate | closed / open |
+
+`approved` requires registered front, side and plan panels, corrected contours, cross-view evidence, symmetry disposition, sections where needed, and a user review decision. Any unresolved geometry, topology, anchor or part-ownership field keeps both gates closed.
 ## Envelope ratios
 
 | Measure | Normalized value |

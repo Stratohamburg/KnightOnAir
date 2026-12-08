@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { World } from "../src/simulation/World";
 import { weaponGuides } from "../src/simulation/WeaponGuides";
+import { localToWorld, partAnchor } from "../src/content/3d/anchors";
 import { lightJet } from "./fixtures/simulationFrames";
 
 function encounter() {
@@ -66,6 +67,17 @@ describe("per-mount firing guides", () => {
     const after = weaponGuides(world).guides[0];
     expect(after).toMatchObject({ x: before.x, z: before.z, heading: before.heading, ammo: undefined, heat: 0 });
     expect(after.bearing).not.toBeCloseTo(before.bearing);
+  });
+
+  it("anchors a turret guide at the turret root while following barrel bearing", () => {
+    const { world, gun } = encounter();
+    gun.config = { ...gun.config, category: "turret", turretArc: 180 };
+    const part = world.player.parts.find(candidate => candidate.id === gun.partId)!;
+    const root = localToWorld(world.actorPose(world.player), partAnchor(part));
+    const guide = weaponGuides(world).guides[0];
+    expect(guide.x).toBeCloseTo(root.x);
+    expect(guide.y).toBeCloseTo(root.y);
+    expect(guide.z).toBeCloseTo(root.z);
   });
 });
 

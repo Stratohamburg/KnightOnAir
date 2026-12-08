@@ -1,5 +1,7 @@
 import { pioneerWings } from "../data/pioneerWingStations";
-import { fighterStationZ, fighterUnit, ribAt, spitfireVbSheet, wingRibs, zero21Sheet, type SurfaceRib } from "../data/pistonFighterSheets";
+import { fighterStationZ, fighterUnit, ribAt, wingRibs, type SurfaceRib } from "../data/aircraft-references/shared/fighterSheet";
+import { spitfireVbSheet } from "../data/aircraft-references/spitfire-vb/sheet";
+import { zero21Sheet } from "../data/aircraft-references/a6m2-21/sheet";
 import type { Part } from "./types";
 
 // Coordinates in aircraft metres: positive half-span, fore/aft z, upper/lower y.

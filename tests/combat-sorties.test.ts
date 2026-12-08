@@ -25,4 +25,43 @@ describe("continuous combat sorties", () => {
     expect(world.enemies.length + world.pendingCombatSpawns.length).toBeGreaterThan(0);
     expect(world.enemies.filter((enemy) => enemy.sortieRole === "hunter").length).toBeLessThanOrEqual(4);
   });
+
+  it("opens from one sector and keeps scouts on their assigned flight path", () => {
+    const world = new World(AIRFRAMES[0], 491, { sortieMode: "combat", missionEra: "ww1" });
+    world.step(1 / 60);
+    expect(world.enemies).toHaveLength(3);
+    for (const enemy of world.enemies) {
+      expect(Math.abs(Math.atan2(enemy.x - world.player.x, enemy.z - world.player.z))).toBeLessThan(.6);
+      expect(enemy.formationCourse).toBeDefined();
+    }
+    advance(world, 9);
+    expect(world.enemies.every(e => e.sortieRole !== undefined)).toBe(true);
+  });
+
+  it("holds a forward batch during rear pursuit and releases it within its window", () => {
+    const world = new World(AIRFRAMES[0], 491, { sortieMode: "combat", missionEra: "ww1" });
+    const hunter = world.spawnEnemy("hunter", 0, -14)!;
+    hunter.heading = world.player.heading;
+    hunter.sortieRole = "hunter";
+    world.step(1 / 60);
+    expect(world.enemies).toHaveLength(1);
+    expect(world.pendingCombatSpawns).toHaveLength(3);
+    hunter.health = 0;
+    advance(world, .3);
+    expect(world.enemies.length).toBeGreaterThan(0);
+    expect(world.pendingCombatSpawns).toHaveLength(0);
+  });
+
+  it("limits actual pilots and weapon targets in an eight-aircraft encounter", () => {
+    const world = new World(AIRFRAMES[0], 491, { sortieMode: "combat", missionEra: "ww2" });
+    for (const kind of ["hunter","hunter","interceptor","interceptor","escort","escort","bomber","heavy_fighter"])
+      world.spawnEnemy(kind, 0, -10);
+    expect(world.enemies).toHaveLength(8);
+    world.step(1 / 60);
+    expect(world.enemies.filter(e => !e.holdFire)).toHaveLength(4);
+    for (const e of world.enemies.filter(e => e.holdFire)) {
+      expect(e.state).toBe("cruising");
+      expect(e.weapons.every(w => w.targetEntityId !== world.player.id)).toBe(true);
+    }
+  });
 });

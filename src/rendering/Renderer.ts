@@ -486,7 +486,7 @@ export class Renderer {
       this.displayAnchor.x = damp(this.displayAnchor.x, x, 7, dt);
       this.displayAnchor.z = damp(this.displayAnchor.z, z, 7, dt);
       // Fixed views look at the center body. Fit the longer half of a unilateral refit.
-      const extraWidth = p.frame.geometryProfile === "ho229V2"
+      const extraWidth = p.frame.geometry?.layout === "flyingWing"
         ? Math.abs(lineExtension(p.parts, "left-wing-0") - lineExtension(p.parts, "right-wing-0")) : 0;
       const displaySpan = p.stats.wingspan + extraWidth;
       const distance = 16 * Math.max(1, displaySpan / 9, p.stats.length / 10) *

@@ -6,6 +6,14 @@
 
 ## Requirements
 
+### Requirement: Inspect part ownership on a registered three-view plate
+The prototype plate SHALL read named parts and projection roles from the selected variant. It SHALL support inspecting control surfaces and rigging independently across the registered projections.
+
+#### Scenario: Inspect a reviewed part
+- **WHEN** the reviewer opens a plate with classified contours
+- **THEN** the default assembly shows fixed parts and control surfaces with rigging hidden
+- **AND** the reviewer can show the rigging, the control surfaces or an individual named part against the registered original
+
 ### Requirement: Read all preview configuration from the libraries
 
 调试台 MUST 从共享库枚举原型档案、有模型的机型以及运行时特效和变体，并按库中的 ID 与关联读取配置。模型、部件、挂点、武器、效果参数、可用动作及有配置值的预览预设 MUST 由相应库提供。界面只持有本次会话的选中 ID、观察设置、播放状态及当前预览实例。界面 MUST NOT 自建或持久化机型清单、特效注册表、机型到特效的映射、参数副本或后备配置。

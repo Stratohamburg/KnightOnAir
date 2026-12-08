@@ -1,101 +1,103 @@
 ---
 name: aircraft-reference-pipeline
-description: Build or review a reference-based low-poly aircraft in KnightOnAir. Use for variant-specific three-view abstraction, silhouette and section fidelity, articulated or extensible modules, and in-game visual acceptance.
+description: Build or review a variant-specific low-poly aircraft in KnightOnAir through four gated stages, from profile framework and source qualification to registered H5 three-view approval and dedicated 3D assembly.
 ---
 
 # Aircraft Reference Pipeline
 
-Use the variant's approved landmarks to control the procedural model. Apply low-poly styling through the placement of vertices, shading and surface detail. Keep variant measurements, assembly seams and accepted estimates in its own record.
+This skill uses four mandatory stages. Complete and pass each stage before starting the next one.
 
-When a generated model fails review, identify the last accepted H5 decisions. Trace each discrepancy from the mesh back to a specific measurement, section, interface, or transform. Return unsupported decisions to the H5 plate and keep generation closed until those decisions are resolved.
+## Skill routing
 
-## Establish the reference
+When the task says to create, regenerate, migrate, review or complete a real aircraft variant, this skill is the sole primary workflow. This remains true when the requested deliverable includes a three-view plate, H5 data, a low-poly mesh, a builder, a factory registration or a playable aircraft.
 
-- Read `AGENTS.md` and the affected OpenSpec scenarios. For runtime content read `.agents/skills/runtime-content-library/SKILL.md` and `openspec/specs/rendering/runtime-content-library/spec.md`. Consult `docs/GAMEPLAY_DESIGN.md` when changing build identity or module growth, and `docs/aircraft-profiles/README.md` for three-view profile conventions.
-- Identify the exact variant and depicted state, including gear position and control deflection where these affect the outline. Register front, side and plan panels in one coordinate system. Record orientation, scale, datum and source line thickness. Check a suspect discrepancy against variant, pose and panel scale.
-- Name each visible module and its parent. Match each landmark in two independent source views wherever visible. Check lateral coordinates in front and plan, heights in front and side, longitudinal stations in side and plan. For occlusion, use a section detail, dimension, qualified photograph or explicit review constraint. Reprojection of a single measurement verifies consistency only.
-- Identify measurements, photo-supported decisions, reviewer constraints and unresolved fields in the [profile record](references/aircraft-profile-template.md). Use variant-specific evidence for every field that affects the generated model. If a field remains unresolved after checking the available sources, record it and keep the generation gate closed until a source or an explicit review constraint resolves it.
-- Collect evidence for the applicable [effect landmarks](references/aircraft-profile-template.md#effect-landmarks-on-the-plate) during reference intake. Record the source and unresolved details while the dossier is still at the research stage. A configured approximation is a gameplay annotation and needs its own basis in the record.
+Do not load or use the `runtime-content-library` skill while stages 1–3 are active. It cannot provide source evidence, measurements, contours, sections, part placement, H5 decisions or geometry. Do not use its catalog, fitting or factory guidance to fill a missing reference record.
 
-## Check left-right symmetry
+Stage 4 first generates and accepts the variant-specific mesh from the passed H5 profile. Only after the geometry and mesh overlay checks are complete may the task enter the runtime handoff portion for model registration, leases, anchors, effect sites and lifecycle. If runtime implementation is a separate deliverable, switch skills at that handoff boundary and keep the approved variant data as the only geometry input.
 
-- Check bilateral symmetry for every new base variant in its documented configuration. Establish the aircraft center plane from body or datum evidence independently of the pair being checked. Compare separately traced left and right contours in the registered front and plan views. Check corresponding tips, roots, module positions and boundaries along their visible lengths. Compare lateral offsets from the center plane, front-view heights and plan-view longitudinal stations.
-- Record the raw readings, paired differences and tolerance in the profile record. Base the tolerance on the source resolution, line thickness and registration uncertainty. When evidence establishes a drawing error on a symmetric part, fit one contour to the verified landmarks and mirror it across the center plane. Use the corrected geometry in the default review plate and preserve the original traces for comparison. Missing measurements still require variant-specific evidence.
-- Recheck deviations beyond tolerance for drawing distortion, scale, pose and configuration, then consult independent evidence for the same variant and configuration. Keep unresolved deviations pending. When the evidence confirms a real asymmetry, show the user the location, size and supporting evidence, and record their decision before finalizing the feature plate or generating the model.
+| Stage | Name | Primary output | Gate to pass |
+| --- | --- | --- | --- |
+| 1 | Data framework initialization | Variant profile skeleton and stage ledger | Exact variant identity, profile path, schema and empty generation gate are recorded |
+| 2 | Source collection and confirmation | Qualified sources and registered front, side and plan panels | Each required geometry decision has variant-specific evidence or an explicit unresolved record |
+| 3 | Abstract three-view | Registered H5 plate with source overlays, raw traces, corrected contours and locators | User-reviewed H5 revision, symmetry disposition, sections and generation inputs are approved |
+| 4 | 3D model generation | Dedicated builder, assembled mesh and acceptance evidence | Front, side and plan mesh overlays, anchors, damage ownership and combat-view checks pass |
 
-## Decide what the geometry must carry
+Read the [profile template](references/aircraft-profile-template.md) before stage 1. For the active stage, read only its phase document, then read the next phase document after the current gate passes. The phase documents are [phase 1](references/phase-1-data-framework.md), [phase 2](references/phase-2-source-confirmation.md), [phase 3](references/phase-3-h5-three-view.md), and [phase 4](references/phase-4-3d-generation.md).
 
-For each candidate simplification, ask what changes in a fixed view, at gameplay size, or when the affected part moves, extends or detaches. Group repeated details when the answer is the same.
+## Gate protocol
 
-| Effect of simplifying the feature | Generation decision |
-| --- | --- |
-| Changes the silhouette, a defining section, a visible opening or the space between major parts | Preserve it in geometry. Pin extrema, changes of slope, section maxima, attachment points and gap boundaries before reducing intermediate samples. |
-| Changes which part owns a surface, hinge, tip or mount | Preserve the boundary and its parent in assembly data. Keep the required independently moving or detachable geometry, even where adjacent surfaces share a color. |
-| Changes a visible surface cue while the outline, depth and module behavior are preserved | Use a material boundary, a change of normal or a shallow modeled seam according to its appearance at display scale. |
-| Adds repetition below the intended viewing scale | Combine or omit it. For example, a row of flush rivets can disappear. A small horn that extends a control surface's silhouette retains its endpoint. |
+Every profile stores a stage ledger with `status`, `revision`, `artifacts`, `unresolved` and `decision` for all four stages. Use these states consistently.
 
-Record the controlling view, protected landmarks and chosen representation for the features that distinguish this variant. Counts, attachment relationships, span order and presence or absence are exact. For sampled curves use a stated drawing-space tolerance justified by the source resolution. Keep confirmed proportions when applying era palettes or general art guidance about exaggerated thickness and cockpit size.
+- `blocked` means required input is missing. Do not begin the stage.
+- `in-progress` means work is being performed. It is never permission to enter the next stage.
+- `ready-for-review` means the stage artifacts are complete and waiting for review.
+- `passed` means the required review decision is recorded. Only this state opens the next stage.
+- `rejected` means the artifacts must return to the current stage. Do not work around the rejection in a later stage.
 
-## Build and review the H5 plate
+A later stage must not create, infer, repair or silently replace an artifact owned by an earlier stage. If a later review discovers a bad input, return the profile to the owning earlier stage, increment its revision, and close all dependent gates. Keep the preview and production model unavailable until stage 3 passes.
 
-Trace the outer covering of each fabric, wood or metal panel. For uncovered
-bays, draw the exposed longerons, posts and braces and leave the space between
-them open. Follow visible bracing and control wires to their actual fittings,
-including mast heads and points outside the covered outline. Check the plate
-with its source hidden so the assembly and wire routes remain legible. When a
-wing can warp or flex, identify the depicted load and control state before
-using an apparent difference in tip height as the neutral shape.
+## Error-to-lesson protocol
 
-Trace every defining contour in order in its controlling view. Mark intermediate corners, shoulders, extrema, inflections and transitions into or out of curves. Check straightness against the exposed edge along the entire proposed segment. Carry these ordered landmarks into the H5 plate and the model. Use the [edge sampling procedure](references/module-edge-record.md) when deciding which intermediate vertices a low-poly outline needs.
+Every user correction, rejected gate, failed test, unexpected overlay, clone failure, shared-boundary violation or undocumented approximation is a lesson trigger. Stop at the current stage and record the concrete variant finding in its `evidence.ts` discrepancy log or `acceptance.ts` record. Then classify the cause. A variant-only fact stays in that variant directory. A reusable process or architecture cause receives the next `ARP-L###` entry in [LESSONS_LEARNED.md](LESSONS_LEARNED.md).
 
-Build the plate legend from the [three-view part inventory](references/aircraft-profile-template.md#three-view-part-inventory). Establish the architecture and configuration from sources first. Expand only the matching branches, separately for each installation on a mixed aircraft. Within each active branch, search for both required and optional items in the variant drawings, technical records and identified historical photographs.
+Each promoted lesson must state its trigger, scope, root cause, rule, executable prevention, promotion path and status. Convert the prevention into a skill or phase rule, validator, checklist item or regression test. Add the lesson ID to the affected profile's `lessonRefs`, rerun the named prevention check, and only then reopen the stage gate. A prose reminder without a check does not close the finding. The lesson ledger records reusable experience. It does not replace variant evidence, the stage ledger or any of the three reference norms.
 
-- **Required.** Locate and label the item. If the branch itself or a required landmark remains ambiguous after research, record the sources and ask the user. Keep that decision open until resolved.
-- **Optional.** When found, label the item. When the search yields no evidence of its presence, record the sources checked and treat it as absent for this build. This completes the item without a question or a generation hold. A positively identified part with an obscured attachment counts as present. Resolve that attachment if the model or requested animation depends on it.
+## Variant structure authority
 
-Use the [Dr.I review plate](../../../src/content/2d/fokkerReviewPlate.ts) as the project's visual convention for H5 module annotations. Give each visible module a distinct outline color and fill its visible area translucently. Reuse that color for its callouts and legend entry across all three projections. Show line-like parts such as probes along their actual trace. Keep hinges and seams readable between adjacent regions.
+Use [aircraft-profile-template.md](references/aircraft-profile-template.md) as the single source of truth for the canonical variant directory, required files, file responsibilities, companion review and model entries, and variant-local extension rules. Do not repeat or redefine that structure in a phase document or runtime source.
 
-Give each included subpart its own label and the same identifier across views. Anchor a leader to the actual outline, opening, axis or attachment in the views that locate it. Use a keyed detail or section for crowded or concealed features. Carry labeled parent and motion boundaries into the model so that a wheel, strut and door can move independently where the evidence shows that relationship.
+The review plate and model builder remain variant-specific. They may call shared low-level drawing, projection, mesh, catalog, anchor and effect utilities when those utilities consume explicit variant data. They must not select geometry through family defaults, profile conditionals or fallback aircraft.
 
-Cross-check the inventory against this variant's eligible upgrade cards, supported presentation states and distinguishing photographic details. For each visible change, identify the existing plate part or the attachment for a new one, its before/after appearance and the view that reveals it. Keep the base drawing legible using keyed refit, motion or damage overlays as needed. Record the [state-to-part mapping](references/aircraft-profile-template.md#visible-changes-by-state) before building the affected feature.
+## Shared boundary
 
-Check the variant drawing against technical documentation and identified period photographs. Cite the sheet, page, figure or photo and the landmark it establishes. Distinguish a documented absence from an obscured part and an unknown location. If research leaves a required part, position or movement ambiguous, mark it unresolved and ask the user about that specific decision. Include the relevant crop or source, what it establishes and what is still missing. Use a prior explicit decision when it already covers the question.
+Shared code is infrastructure only. The approved shared surface is limited to the profile and stage-ledger types, source-panel types, coordinate registration and conversion helpers, SVG or Three.js primitive drawing and mesh algorithms, mesh-overlay measurement helpers, `ContentCatalog` leasing, anchor parsing and resolution, effect-site registration, profile indexing and runtime registration interfaces, and validators. Shared code may accept a complete variant record as an argument and return derived geometry or presentation nodes.
 
-1. Trace each lifting surface's root, tips, leading and trailing edges, stagger, overlap and supporting structure. Sample both skins from a rib detail where available. Record maximum thickness and its chord station. Locate control hinges, moving outlines, fixed neighbors and any all-moving surface.
-2. At common stations read hull or nacelle half-widths from plan and deck and belly heights from side. Use front or section details for the section shape. Locate cockpit openings, propulsion axes, disk or outlet planes and tail attachments. Record physical joints and game assembly divisions separately. Use the [module edge record](references/module-edge-record.md).
-   When the airframe conceals an engine or part of an opening, use the [concealed engine procedure](references/module-edge-record.md#locate-a-concealed-engine) to mark its estimated position on the plate.
-3. Project the generation inputs into the aircraft-specific H5 front, side and plan panels. Show the main component landmarks and add section cuts or interface details where an outline alone leaves the surface ambiguous. Compare the registered originals, corrected contours and proposed points in the same coordinates. Expose any proposed change to a measured extent, contour family, or part boundary before using it in a mesh.
-4. Record which decisions the user accepted and the evidence for each required generation input. Approval of a silhouette covers the visible decisions shown on that plate. Resolve new section shapes, disputed stations and hidden joins with qualified evidence or an explicit user-approved constraint. An instruction to proceed authorizes generation from the resolved sheet and carries forward the decisions already accepted. Keep both the preview and production gates closed while required geometry has an `estimate` or `unresolved` status.
+Variant directories own the original image paths, crop and registration values, measured sheets, raw and corrected contours, sections, part boundaries, anchors, damage regions, effect landmarks, evidence matrix, H5 revision, discrepancy log, mesh overlay acceptance, and the builder entry point. A shared function must not contain a branch keyed by a variant ID, profile name, family name or era in order to choose geometry, materials, modules, stations, anchors or acceptance data. Move such values into the variant's `sheet.ts`, `contours.ts`, `sections.ts`, `evidence.ts` or `acceptance.ts`, then pass them explicitly.
 
-## Plan upgrades before placing assembly cuts
+Compatibility barrels may re-export a variant-owned file during migration. They cannot contain a second copy of the data and new internal imports must target the variant directory or the shared infrastructure file directly. Delete a compatibility barrel when its callers have migrated and no public compatibility requirement remains.
 
-Read the [aircraft refit spec](../../../openspec/specs/battle/aircraft-refit/spec.md), the gameplay build roles and the [upgrade catalog](../../../src/data/upgrades.ts) for a playable aircraft. Record its starting loadout, build role, recommended opening upgrades and later growth direction in the [installation and refit record](references/aircraft-profile-template.md#installation-and-refits). Check eligibility, prerequisites, exclusions, capacity and repeat limits against the existing configuration. Keep historical measurements and gameplay decisions in separate fields. A reference-only dossier can record candidate interfaces with their planning status.
+The examples establish a quality floor, not a template to copy. Every new profile must match or exceed the baseline in source registration, independent traces, module coverage, cross-view evidence, section records, symmetry disposition, H5 review and mesh acceptance. A more complex aircraft requires additional records for its extra engines, booms, floats, bays, controls, supports or stations. Removing an example aircraft must not remove any required type, validator, phase rule or renderer capability.
 
-For a structural refit, sketch the starting state and a representative installed state on the same datum before cutting the model. Mark the receiving part, side or layer, insertion seam or local anchor, facing, clearance, and the parts and effect origins that move. Plan the changes to silhouette, collision, damage ownership and visible feedback. Record internal or stat-only upgrades with their configured feedback.
+## Non-negotiable data rules
 
-## Assign damage ownership on the plate
+- Use one variant directory and one `profile.ts` per exact aircraft variant and depicted configuration. A dossier summary, model name or family label cannot stand in for a variant profile. Supporting files must remain inside that variant's directory.
+- Keep profile and geometry records structured-clone-safe because simulation snapshots, refit previews and review comparisons clone the active frame. Measurements, contours, sections, stations, anchors and acceptance data must be plain serializable values. An executable renderer hook must be attached outside the cloneable record or made non-enumerable by an explicit registration helper, and the clone path must restore the approved hook before rendering.
+- Apply the workflow extracted from the accepted Spitfire and Fokker Dr.I work. The process is defined by this skill, the phase documents and the profile template. Example aircraft files are evidence of the workflow and quality baseline only. The pipeline must remain complete and usable if those example files, IDs or registrations are removed. For stacked wings or open structural bays, add the station, rib, wing-bay and discrepancy records required by the variant.
+- Register separate front, side and plan source panels before drawing geometry. Record source dimensions, crop, rotation, orientation, origin, scale, datum and line width. Render each registered original in the same coordinate container as its overlays.
+- Trace bilateral contours independently before applying symmetry correction. Preserve raw readings, corrected contours, tolerance, evidence and user disposition.
+- Keep source evidence, measured geometry, review constraints, gameplay annotations and generated mesh acceptance in separate fields. A gameplay approximation cannot silently become historical geometry.
+- Shared renderers may traverse SVG, toggle layers, convert coordinates or interpolate explicitly supplied points. They may not generate aircraft geometry, default landmarks, default landing installations or cross-variant fallback content.
+- A profile with missing panels, copied geometry, unregistered source, unresolved required fields, `h5-draft`, `estimate` or `unresolved` data cannot receive a preview or production builder.
+- Every generated variant needs an explicit model registration and dedicated builder. Family or era builders cannot be used as fallbacks.
 
-Use the [aircraft damage spec](../../../openspec/specs/battle/aircraft-damage/spec.md) and the [damage ownership record](references/aircraft-profile-template.md#damage-ownership). Map each visible item to its model parent, then record which configured part owns its collision region and which exterior meshes can host holes. Configured major assemblies can carry independent damage. Rigging, control cables, thin struts, pitot tubes and small fittings are attached details. Exclude their geometry and the gaps between major assemblies from collision coverage, local damage allocation and damage-surface registration. Attached details can still move with their host and carry airflow landmarks.
+## Stop conditions
 
-## Generate the low-poly assembly
+Stop at the current stage and record the reason when any of the following occurs.
 
-Register only the approved exterior skins in the damage-surface list. Keep each skin on its configured part and verify that the simulation collision coverage and the rendered damage surfaces agree on part ownership. For detachable parts, preserve the separation seam and the surfaces and effect origins that travel with the part.
+- The exact variant or depicted pose is ambiguous.
+- A required front, side or plan panel cannot be registered.
+- A contour or module position comes from a shared formula instead of variant evidence.
+- The raw bilateral readings were not captured before mirroring or correction.
+- A section, opening, gap, attachment, engine axis, landing interface or part boundary has no supporting view, section, qualified photo or explicit review constraint.
+- A user decision is required for a confirmed asymmetry and has not been recorded.
+- A model is requested while stage 3 is not `passed`.
+- Mesh, anchor, collision or effect review exposes a discrepancy with the approved H5 plate.
 
-Record effect landmarks on the annotated plate and carry their stable part-local IDs into the generated configuration. Use the effect landmark table in the [profile record](references/aircraft-profile-template.md). Trace primary and tail tips, wing-flow regions and each exposed protruding point on the installed parts, including movable and detachable fittings. Assign protrusions a weaker but clearly visible stream than the main tips. Identify damageable surface regions and outward normals that can host multiple separate holes on one part. Also locate propulsion and weapon origins for the fitted equipment. Check the assembled result in the banked combat view against the [aircraft effects guide](../../../docs/RENDERING_GUIDE.md#飞机-3d-low-poly-特效制作与验收).
+## Reference documents and use order
 
-- Family-level or era-level assemblers are opt-in helpers. Do not register one as a fallback for a reference variant. Every generated variant requires an explicit model registration that points to its reviewed, variant-specific builder. If that registration is missing, keep the 3D preview blocked and return the missing-builder state.
-- Resolve the local surface at each defining turn. A kink in one projection locates a change of outline. Check the adjacent sections and a second view for a crease, a bounded flat face or a smooth blend. Store its geometry and shading decision with that variant and part. Shared mesh helpers take these local inputs explicitly. See the [turn construction procedure](references/module-edge-record.md#construct-the-surface-at-a-turn).
-- Use the variant's registered builder and one uniform conversion into local axes (lateral x, vertical y, nose +z). Read the H5 and mesh inputs from the same resolved station and section data. Confine interpolation to documented intervals and preserve their endpoints, extrema and interface positions. Preserve tangent transitions on rounded forms and use hard normals at documented creases.
-- Give each structural part its configured ID, attachments and section boundaries. Adjacent bays share their interface ring or rib. Derive mesh contours, hit regions and anchors from the same station data. Preserve catalog leases and independent state for detachable parts.
-- For extensible wings, compute each new station from the measured local direction of the receiving panel. Carry downstream wing sections, tips, attached controls and anchors through the same placement. Track both edges through the full extended half-wing. Two coincident seam endpoints can still create a kink or reverse the sweep between them. Use the [refit checks](references/three-view-checklist.md#installation-and-refit-checks) on the normal upgrade path.
-- Mark planform and elevation breaks separately. Read each panel's leading-edge sweep in plan and its dihedral or anhedral in front. Preserve the incoming and outgoing directions at a shared break. At an insertion seam, follow the selected structural line's local direction and join the matching section.
-- For a wing-mounted engine, resolve the host skin, housing, inlet and outlet or propeller disk separately. Cut a section through the axis to locate the exposed lip, steps, openings and surrounding skin. When a refit installs another instance of the same unit, reuse its dimensions and internal spacing. Compute its mount position from the receiving bay and its facing from the recorded axis. Verify the visible opening and effect anchor together.
+The four phase documents control stage entry and exit. The three reference documents below provide the records and checks used inside those stages.
 
-## Accept the generated result
+| Reference document | Use it when | Main output or decision | Gate relationship |
+| --- | --- | --- | --- |
+| [aircraft-profile-template.md](references/aircraft-profile-template.md) | At stage 1 and whenever a later stage discovers a missing record field | Creates the variant directory, assigns file ownership, defines the ledger fields and identifies the records that each later stage must fill | A schema or ownership gap returns the profile to stage 1 and closes stages 2–4 |
+| [module-edge-record.md](references/module-edge-record.md) | After stage 2 has qualified sources and before stage 3 finalizes H5 contours, then again while stage 4 compares the projected mesh | Converts source views into ordered module edges, stations, sections, gaps, parent seams and structural joins | Missing edge evidence keeps stage 3 blocked. A mesh edge mismatch returns to stage 2 or stage 3 |
+| [three-view-checklist.md](references/three-view-checklist.md) | At the stage 3 H5 review and the stage 4 assembled-mesh review | Checks camera registration, evidence, symmetry, front / side / top views, module edges, runtime assembly, damage ownership, refits, low-poly readability and final acceptance | Any unchecked required item keeps the relevant gate closed. The final acceptance section is required before stage 4 passes |
 
-Use the [review checklist](references/three-view-checklist.md) with the project's [low-poly presentation criteria](../../../openspec/specs/rendering/procedural-aircraft/spec.md).
+Use the template first. Use the module-edge record after the required source panels and evidence rows exist. Use the checklist at the H5 review, then repeat the applicable sections after model assembly. A checklist item never authorizes a later stage by itself. The stage ledger in `profile.ts` records the decision that opens the gate.
 
-- Export or render the **assembled mesh** in registered front, side and top orthographic views. Overlay it on the accepted H5 plate at the same scale, datum and pose. Record controlling landmarks, maximum edge deviations between them, section cuts, openings and joins for each major module. An orbit view and mesh sanity tests support this evidence. Geometry acceptance requires the registered overlays and measurements. Follow the [review checklist](references/three-view-checklist.md) for the checks and the [profile record](references/aircraft-profile-template.md#mesh-acceptance) for the results.
-- Inspect the finished material in the showroom and at normal battle-camera distance in the 360 × 640 viewport. Check nose direction, the variant's identifying features and major modules under gameplay lighting. Resolve clutter or disappearing detail through representation, contrast and shading while keeping the approved outline.
-- Run the [damage and refit checks](references/three-view-checklist.md#damage-ownership-checks) on the assembled model. In the workbench's effects and damage-surface plate, review the origin, direction and owner of each applicable effect. Trace any configured approximation back to its recorded basis.
-- Trace the reference and runtime entry points for inherited defaults. Remove any inherited geometry from the generated base configuration and check it separately from refitted or damaged states. Record discrepancy, evidence, correction and confirming view. Report unverified measurements as such and keep the generation gate closed until they are resolved.
+## Existing early profiles
+
+Existing profiles created before this four-stage workflow are research material until their stage ledger and artifacts satisfy these gates. Do not infer that a profile is approved because it has a `plate`, a `source` image or an `audit.status` field. In particular, do not use a generic path set split across multiple files as a stage 3 artifact.
+
+Use the [profile template](references/aircraft-profile-template.md) before stage 1 work and whenever the profile schema changes. Use [module-edge-record.md](references/module-edge-record.md) after stage 2 source qualification and during stage 4 mesh comparison. Use [three-view-checklist.md](references/three-view-checklist.md) during the stage 3 H5 review and repeat its applicable assembly and acceptance sections during stage 4.
+Run `node .agents/skills/aircraft-reference-pipeline/scripts/validate-profile-stages.mjs .` before entering a later phase and before registering a builder. The default command validates canonical variant directories. Use `--variant=<id>[,<id>...]` for a focused check and `--include-legacy` when auditing the remaining legacy dossier files. A legacy dossier is not a migrated variant profile and cannot open a preview or production gate. Do not weaken the validator to make an incomplete profile pass.

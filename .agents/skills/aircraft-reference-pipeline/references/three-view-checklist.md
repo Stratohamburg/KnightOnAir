@@ -1,6 +1,8 @@
 # Three-View Review Checklist
 
-Apply each check only to the branches selected for the documented architecture and configuration. Record an inactive branch once. Inventory its descendants only when the branch applies.
+Apply this checklist during the stage 3 H5 review, then repeat the applicable assembly, damage, refit, readability and acceptance checks during stage 4. Apply each check only to the branches selected for the documented architecture and configuration. Record an inactive branch once. Inventory its descendants only when the branch applies.
+
+The stage 3 pass records the H5 review decision and keeps the production gate closed until the model exists. The stage 4 pass records projected-mesh deviations, runtime checks and final acceptance in `acceptance.ts`. An unchecked required item keeps the relevant stage gate closed.
 
 ## Camera
 
@@ -23,6 +25,13 @@ Apply each check only to the branches selected for the documented architecture a
 - [ ] The source, photo, constraint, estimate or unresolved status is recorded for every row.
 - [ ] Every field that affects geometry, topology, anchors or part ownership has a variant-specific source or an explicit review constraint.
 - [ ] Required estimates and unresolved fields keep the preview and production gates closed. The approval record links the decisions shown in H5 and used by the builder.
+
+## Part ownership
+
+- [ ] Starting on the registered original, walk each visible wing bay from the fuselage outward on both sides. Check the space above the upper wing, then inspect the plan and side views for additional visible runs. Compare each bay to the isolated rigging overlay. Place locators on identifiable cable ends, hinges and occlusion limits so the reviewer can revisit disputed lines (ARP-L008).
+
+- [ ] Hide the original and rigging. The visible skin contours and rigid supports still match the documented airframe. With rigging isolated over the original, follow the visible ends to their attachment stations and check that the intervening bays remain open.
+- [ ] Inspect each disputed control and its fixed parent separately, then together over the original. Check the hinge or pivot, any balance ahead of it, and which part owns each exposed edge. Record which projection resolves an overlap and which seam, if any, remains uncertain.
 
 ## Left-right symmetry
 
@@ -97,6 +106,7 @@ Apply each check only to the branches selected for the documented architecture a
 - [ ] Measure the repeated part's dimensions in its own axes and its station in aircraft coordinates. Check these independently against the installation record. Compare the adjacent panel ends, downstream attachments, hit regions and unaffected side or layers. If a later span change is supported, repeat the seam check after applying it.
 - [ ] For a directional opening, inspect the finished mesh along its axis and from the side or rear quarter. Verify the anchor at the lip and check clearance across the aperture, including its lower and lateral edges. A section cut or rays against the actual surrounding mesh can reveal a blocked exit. For a propeller, inspect clearance across the swept disk.
 - [ ] When review finds a repeatable failure, record the failing configuration, view and relationship. Correct the responsible sheet, part dimensions or placement rule, then compare the base and failing state again. Add a targeted regression when an existing check could pass the faulty assembly.
+- [ ] For every mismatch, rejected check or user correction, decide whether the cause is variant-local or reusable. Record the local discrepancy, link any applicable `ARP-L###` lesson in `profile.ts`, and show the prevention check passing before the stage gate is reopened.
 
 The [Dr.I record](../../../../docs/aircraft-profiles/fokker-dr1-profile.md) illustrates independent layer stations, control surfaces and terminal bays. The [Ho 229 V2 record](../../../../docs/aircraft-profiles/ho229-v2-profile.md) illustrates a raised housing, a clear dorsal outlet and full-size repeated units staggered along a swept carrier. Use the current variant's evidence to choose its geometry and growth direction.
 

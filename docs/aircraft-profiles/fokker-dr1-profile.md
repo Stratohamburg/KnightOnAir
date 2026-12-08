@@ -31,7 +31,7 @@ The user approved the simplified three-view plate and authorized model generatio
 
 The recorded tip readings are from the plan drawing. The front panel reprojects those spans. The round front section and wing attachment heights follow the review constraint. The hull has seven width/deck/belly stations, with a 42-unit circular section at station 18. The fin reaches station 253 and height 41. The wheel centers lie at station 42 and height −55. Strut diameters, hinge clearances, shell gauges, colors and cockpit interior are simplified presentation choices.
 
-The main surfaces, hull sections and tail outlines come from [the variant sheet](../../src/data/fokkerDr1Sheet.ts). Base wing meshes consume the same clipped outlines as the part silhouettes. The generic feature plate, tier spacing and default tube do not supply these landmarks. Gameplay refits and unmeasured fittings retain their runtime conventions.
+The main surfaces, hull sections and tail outlines come from [the variant sheet](../../src/data/aircraft-references/fokker-dr1/sheet.ts). Base wing meshes consume the same clipped outlines as the part silhouettes. The generic feature plate, tier spacing and default tube do not supply these landmarks. Gameplay refits and unmeasured fittings retain their runtime conventions.
 
 ## Wing section, control surfaces and hull bays
 

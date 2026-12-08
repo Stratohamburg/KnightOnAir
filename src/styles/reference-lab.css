@@ -324,7 +324,7 @@
 }
 .trace-panels figure { margin: 0; min-width: 0; }
 .trace-panels figcaption, .trace-panels a, .aircraft-trace-plate label { font-size: .82rem; }
-.trace-panels svg { display: block; width: 100%; background: #faf9f4; margin: .4rem 0; }
+.trace-panels figure > svg { display: block; width: 100%; background: #faf9f4; margin: .4rem 0; }
 .aircraft-trace { fill: none; stroke: var(--trace-color); stroke-width: 1.45; stroke-linejoin: round; stroke-linecap: round; }
 .aircraft-trace.trace-skin { fill: var(--trace-color); fill-opacity: .19; }
 .aircraft-trace.trace-body { fill: var(--trace-color); fill-opacity: .35; }
@@ -337,6 +337,34 @@
 }
 .aircraft-trace-plate:has(.mesh-toggle:not(:checked)) .trace-mesh,
 .aircraft-trace-plate:has(.source-toggle:not(:checked)) .trace-original { visibility: hidden; }
+.aircraft-trace-plate:has(.raw-toggle:not(:checked)) .reference-raw-traces { visibility: hidden; }
+.aircraft-trace-plate:has(.source-marks-toggle:not(:checked)) .reference-source-marks { visibility: hidden; }
+.aircraft-trace-plate:has(.source-marks-toggle:not(:checked)) .reference-source-key { display: none; }
+.aircraft-trace-plate:has(.abstract-toggle:not(:checked)) .reference-abstract-contours { visibility: hidden; }
+.reference-abstract-contours {
+  --plate-surface: #bed5d6;
+  stroke: #234753;
+  stroke-width: 1.15;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+  fill-opacity: .6;
+}
+.reference-abstract-contours :is([data-part="propeller"], [data-part="engine-nacelle"], [data-part="cowling"]) { --plate-surface: #b99672; }
+.aircraft-trace-plate:has(.source-toggle:checked) .reference-abstract-contours { fill-opacity: .14; stroke: #a64224; }
+.reference-source-key { margin: .4rem 0; padding-inline-start: 1.7rem; font-size: .82rem; }
+.reference-locator-select { display: grid; gap: .25rem; font-size: .82rem; }
+.reference-locator-select select { min-width: 0; max-width: 100%; width: 100%; }
+.has-selected-locator .reference-source-marks [data-locator] { visibility: hidden; }
+.has-selected-locator .reference-source-marks .is-selected { visibility: visible; }
+.reference-abstract-contours [data-role="control"] { --plate-surface: #e3af68; stroke: #815329; }
+.reference-abstract-contours [data-role="rigging"] {
+  fill: none;
+  stroke: #596f86;
+  stroke-width: .9;
+  stroke-dasharray: 4 2;
+}
+.aircraft-trace-plate[data-part-view="assembly"] [data-role="rigging"],
+.aircraft-trace-plate .reference-part-hidden { display: none; }
 .trace-legend :is(.trace-wire, .trace-strut)::before { width: 1em; height: 1px; vertical-align: middle; }
 .trace-legend .trace-strut::before { height: 3px; }
 .aircraft-trace-plate h3, .aircraft-trace-plate ul { margin: .35rem 0; }
@@ -414,6 +442,38 @@
   font-size: 11px;
   font-weight: 700;
 }
+
+.ww1-plate .ww1-view svg { aspect-ratio: 320 / 190; background: #fffdf7; }
+.ww1-plate .ww1-body, .ww1-plate .ww1-body path, .ww1-plate .ww1-body ellipse {
+  fill: color-mix(in srgb, var(--module-color) 20%, transparent);
+  stroke: var(--module-color); stroke-width: 1.5; vector-effect: non-scaling-stroke;
+}
+.ww1-plate .ww1-wing { fill: color-mix(in srgb, var(--module-color) 20%, transparent); stroke: var(--module-color); stroke-width: 1.35; vector-effect: non-scaling-stroke; }
+.ww1-plate .ww1-engine, .ww1-plate .ww1-engine circle { fill: color-mix(in srgb, var(--module-color) 28%, transparent); stroke: var(--module-color); stroke-width: 1.4; vector-effect: non-scaling-stroke; }
+.ww1-plate .ww1-cockpit, .ww1-plate .ww1-cockpit path, .ww1-plate .ww1-cockpit ellipse { fill: color-mix(in srgb, var(--module-color) 24%, transparent); stroke: var(--module-color); stroke-width: 1.2; vector-effect: non-scaling-stroke; }
+.ww1-plate .ww1-tail, .ww1-plate .ww1-tail path { fill: color-mix(in srgb, var(--module-color) 18%, transparent); stroke: var(--module-color); stroke-width: 1.25; vector-effect: non-scaling-stroke; }
+.ww1-plate .ww1-support, .ww1-plate .ww1-gear, .ww1-plate .ww1-supports path, .ww1-plate .ww1-gear path, .ww1-plate .ww1-gear circle { fill: none; stroke: var(--module-color); stroke-width: 1.05; vector-effect: non-scaling-stroke; }
+.ww1-plate .ww1-axis-label { fill: #60756e; font-size: 8px; }
+.ww1-plate .ww1-locators { pointer-events: none; }
+.ww1-plate .ww1-locator { color: var(--locator-color); }
+.ww1-plate .ww1-locator path { fill: none; stroke: currentColor; stroke-width: .75; vector-effect: non-scaling-stroke; }
+.ww1-plate .ww1-locator circle { fill: currentColor; stroke: #fff; stroke-width: .8; vector-effect: non-scaling-stroke; }
+.ww1-plate .ww1-locator text { fill: currentColor; stroke: #fff; stroke-width: 2px; paint-order: stroke; font-size: 7px; font-weight: 700; }
+.ww1-source-reference { border-top: 1px solid #6b94845c; padding-top: .6rem; }
+.ww1-source-reference h3 { margin: 0; font-size: .85rem; }
+.ww1-source-view { grid-column: 1 / -1 !important; grid-row: auto !important; }
+.ww1-source-view img { display: block; width: min(100%, 680px); max-height: 340px; object-fit: contain; object-position: left top; background: #fff; }
+.ww1-source-view figcaption:last-child { margin-top: .3rem; color: var(--reference-muted); font-size: .72rem; font-weight: 400; }
+.ww1-source-reference p { margin: .35rem 0 0; color: var(--reference-muted); font-size: .75rem; }
+.ww1-source-reference figcaption { margin-top: .3rem; color: var(--reference-muted); font-size: .72rem; }
+.ww1-plate:not(:has([data-ww1-layer="locators"]:checked)) .ww1-locators,
+.ww1-plate:not(:has([data-ww1-layer="source"]:checked)) .ww1-source-layer,
+.ww1-plate:not(:has([data-ww1-layer="raw"]:checked)) .ww1-raw-readings { display: none; }
+.ww1-symmetry { border-top: 1px solid #6b94845c; padding-top: .55rem; }
+.ww1-symmetry summary { color: var(--reference-muted); font-size: .78rem; cursor: pointer; }
+.ww1-symmetry p { margin: .45rem 0; font-size: .76rem; }
+.ww1-symmetry table { width: 100%; border-collapse: collapse; font-size: .72rem; }
+.ww1-symmetry th, .ww1-symmetry td { padding: .25rem .35rem; border-bottom: 1px solid #6b94842c; text-align: left; }
 .meteor-legend, .meteor-symmetry { color: var(--reference-muted); font-size: .75rem; line-height: 1.55; }
 .meteor-symmetry { border: 1px solid #6b94845c; border-radius: .55rem; padding: .45rem .65rem; }
 .meteor-symmetry summary { cursor: pointer; color: var(--reference-ink); font-weight: 700; }
@@ -992,3 +1052,13 @@ button.reference-module:hover,
     aspect-ratio: 1;
   }
 }
+
+.ww1-plate .ww1-audit { border-top: 1px solid #6b94845c; padding-top: .65rem; }
+.ww1-audit .reference-section-head { align-items: baseline; }
+.ww1-audit .reference-section-head strong { color: #8b5a23; font-size: .76rem; }
+.ww1-audit > p { margin: .35rem 0; color: var(--reference-muted); font-size: .76rem; }
+.ww1-audit-columns { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .7rem; }
+.ww1-audit-columns h4 { margin: 0 0 .25rem; font-size: .76rem; }
+.ww1-audit-columns ul { margin: 0; padding-left: 1.1rem; color: var(--reference-muted); font-size: .72rem; line-height: 1.45; }
+.ww1-plate .ww1-elements > path { vector-effect: non-scaling-stroke; }
+@media (max-width: 720px) { .ww1-audit-columns { grid-template-columns: 1fr; } }

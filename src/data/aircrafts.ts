@@ -1,10 +1,17 @@
-import { fighterSpan, fighterUnit, spitfireVbSheet, zero21Sheet } from "./pistonFighterSheets";
-import { baseLength, sheetLength, sheetSpan, unit, wings } from "./fokkerDr1Sheet";
+import { fighterSpan, fighterUnit } from "./aircraft-references/shared/fighterSheet";
+import { spitfireVbSheet } from "./aircraft-references/spitfire-vb/sheet";
+import { zero21Sheet } from "./aircraft-references/a6m2-21/sheet";
+import { baseLength, sheetLength, sheetSpan, unit, wings } from "./aircraft-references/fokker-dr1/sheet";
+import { fokkerDr1Geometry } from "./aircraft-references/fokker-dr1/geometry";
+import { ho229V2Geometry } from "./aircraft-references/ho229-v2/geometry";
+import { spitfireVbGeometry } from "./aircraft-references/spitfire-vb/geometry";
+import { zero21Geometry } from "./aircraft-references/a6m2-21/geometry";
 import { hoLength, hoSpan } from "./ho229V2Sheet";
+import type { AircraftGeometryProfile, AircraftGeometryProfileId } from "./aircraft-references/shared/geometry";
 
 export type EraId = "pioneer" | "ww1" | "ww2" | "jet";
 export type AirframeShape = "plane" | "floatplane" | "flyingBoat" | "airship";
-export type AircraftGeometryProfileId = "fokkerDr1" | "ho229V2" | "spitfireVb" | "zero21" | "pioneerReview" | "meteorF3" | "vampireFb5";
+export type { AircraftGeometryProfileId } from "./aircraft-references/shared/geometry";
 
 export type ModelPoint = readonly [x: number, y: number, z: number];
 export interface PioneerLayout {
@@ -21,6 +28,7 @@ export interface Airframe {
   missionEra?: EraId;
   shape?: AirframeShape;
   geometryProfile?: AircraftGeometryProfileId;
+  geometry?: AircraftGeometryProfile;
   wingCount?: number;
   pioneerLayout?: PioneerLayout;
   refit?: { wing: number; engine: number; weapon: number; headroom: number; massPenalty: number };
@@ -79,7 +87,7 @@ function eraFrame(
   geometry: Pick<EraFrame, "mass" | "wingArea" | "wingspan" | "length" | "wingCount" | "engines">,
   flight: Pick<EraFrame, "maxSpeed" | "cruiseSpeed" | "acceleration" | "turnRate" | "energyMax">,
   loadout: Pick<EraFrame, "gun" | "bomb" | "health" | "hardpoints" | "unlockScore"> &
-    Partial<Pick<EraFrame, "name" | "description" | "turret" | "refit" | "upgradeStackLimits" | "geometryProfile" | "missionEra" | "accent" | "liftCenterY" | "liftCenterZ" | "pioneerLayout">>,
+    Partial<Pick<EraFrame, "name" | "description" | "turret" | "refit" | "upgradeStackLimits" | "geometryProfile" | "geometry" | "missionEra" | "accent" | "liftCenterY" | "liftCenterZ" | "pioneerLayout">>,
 ): EraFrame {
   return {
     id, liveryId: id === "heron_09" ? "dr1-01-olive-checker" : id === "falcon_13" ? "falcon-13-olive" : id === "dragonfly_06" ? "dragonfly-06-jade" : id === "stingray_16" ? "stingray-16-slate" : `legacy:${id}`,
@@ -146,20 +154,20 @@ export const AIRFRAMES: Airframe[] = [
     { maxSpeed: 8.4, cruiseSpeed: 3.6, acceleration: 7, turnRate: 280, energyMax: 85 },
     { name: "福克 Dr.I", description: "三层短翼与双联同步机枪，擅长低速转向和近距格斗。",
       liftCenterY: dr1LiftCenterY, liftCenterZ: dr1LiftCenterZ, gun: "ww1_twin_mg", health: 90, hardpoints: 5, unlockScore: 0, geometryProfile: "fokkerDr1", missionEra: "pioneer",
-      upgradeStackLimits: { left_wing_segment: 10, right_wing_segment: 10 } }),
+      upgradeStackLimits: { left_wing_segment: 10, right_wing_segment: 10 }, geometry: fokkerDr1Geometry }),
   eraFrame("falcon_13", "单翼战斗机", "ww2", "plane", spitfireVbSheet.assembly.color,
     { mass: 2600, wingArea: 22, wingspan: fighterSpan, length: spitfireVbSheet.assembly.length * fighterUnit, wingCount: 1, engines: 1 },
     { maxSpeed: 13.5, cruiseSpeed: 5, acceleration: 8.5, turnRate: 275, energyMax: 110 },
-    { name: spitfireVbSheet.title, geometryProfile: "spitfireVb", accent: spitfireVbSheet.assembly.trim, gun: "ww2_autocannon", health: 120, hardpoints: 8, unlockScore: 3100 }),
+    { name: spitfireVbSheet.title, geometryProfile: "spitfireVb", geometry: spitfireVbGeometry, accent: spitfireVbSheet.assembly.trim, gun: "ww2_autocannon", health: 120, hardpoints: 8, unlockScore: 3100 }),
   eraFrame("dragonfly_06", "单翼战斗机", "ww2", "plane", zero21Sheet.assembly.color,
     { mass: 2400, wingArea: 22.4, wingspan: fighterSpan, length: zero21Sheet.assembly.length * fighterUnit, wingCount: 1, engines: 1 },
     { maxSpeed: 12.5, cruiseSpeed: 4.8, acceleration: 8, turnRate: 285, energyMax: 100 },
-    { name: zero21Sheet.title, geometryProfile: "zero21", accent: zero21Sheet.assembly.trim,
+    { name: zero21Sheet.title, geometryProfile: "zero21", geometry: zero21Geometry, accent: zero21Sheet.assembly.trim,
       gun: "ww2_autocannon", health: 95, hardpoints: 6, unlockScore: 250 }),
   eraFrame("stingray_16", "双发飞翼攻击机", "ww2", "plane", "#81929c",
     { mass: 5200, wingArea: 42, wingspan: hoSpan, length: hoLength, wingCount: 1, engines: 2 },
     { maxSpeed: 8.6, cruiseSpeed: 3.8, acceleration: 4.6, turnRate: 145, energyMax: 140 },
-    { name: "Ho 229 V2", geometryProfile: "ho229V2", liftCenterY: .08, liftCenterZ: .20, gun: "ww2_autocannon", health: 260, hardpoints: 10, unlockScore: 4800 }),
+    { name: "Ho 229 V2", geometryProfile: "ho229V2", geometry: ho229V2Geometry, liftCenterY: .08, liftCenterZ: .20, gun: "ww2_autocannon", health: 260, hardpoints: 10, unlockScore: 4800 }),
 ];
 
 export const airframeById = (id: string) =>

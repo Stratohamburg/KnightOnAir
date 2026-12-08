@@ -114,7 +114,7 @@ export class World {
   private resumePhase: "battle" | "bombing" = "battle";
   private upgradeMode: "battle" | "bombing" = "battle";
   private nextId = 1;
-  private spawnTimer = 0;
+  private spawnTimer = 10;
   private groundTimer = 0;
   private pickupTimer = 0;
   private eliteAt = 90;
@@ -128,6 +128,10 @@ export class World {
   readonly sortieMode: SortieMode;
   private readonly combatSortie?: CombatSortieConfig;
   private readonly combatScheduled = new Set<string>();
+  private readonly combatBatchState = new Map<string, { enteredAt?: number; clearedAt?: number; memberIds: Set<number> }>();
+  private combatScoutId?: number;
+  private combatScoutReported = false;
+  private combatScoutReinforced = false;
   private shopSession = false;
   private readonly endless: boolean;
   private readonly contactDamage: { enabled: boolean; player: number; enemy: number; protection: number };
@@ -136,7 +140,7 @@ export class World {
   private readonly rewardedEnemyIds = new Set<number>();
   private nextChestId = 1;
   private settlementCommitted = false;
-  private pendingSpawns: { kind: string; bearing: number; expires: number; role?: FormationRole; batchId?: string }[] = [];
+  private pendingSpawns: { kind: string; bearing: number; expires: number; role?: FormationRole; batchId?: string; course?: number }[] = [];
   isSpawnVisible?: (x: number, y: number, z: number, radius: number) => boolean;
   enemies: Enemy[] = [];
   readonly actors: CombatEntity[] = [];
@@ -373,12 +377,12 @@ export class World {
       })),
     };
     applyCenterlineLayout(adjusted, player.parts);
-    if (player.frame.geometryProfile === "fokkerDr1") {
+    if (player.frame.geometry?.parts?.wingSegments) {
       const extent = (side: number) => Math.max(...adjusted.centerlines
         .filter(line => line.kind === "wing" && line.side === side)
         .map(line => Math.abs(line.origin.x) + line.length + lineExtension(player.parts, line.id)));
       player.stats.wingspan = extent(-1) + extent(1);
-    } else if (player.frame.geometryProfile === "ho229V2") {
+    } else if (player.frame.geometry?.layout === "flyingWing") {
       applyHoPanelLayout(player.parts, statWingspan);
       player.stats.wingspan = statWingspan + lineExtension(player.parts, "left-wing-0") + lineExtension(player.parts, "right-wing-0");
     } else if (wingRefitProfile(player.frame.id)) {
@@ -391,7 +395,7 @@ export class World {
     player.stats.length = statLength + structuralLength;
   }
   private playerWingSpans(player: Player, layout: RefitLayout) {
-    if (player.frame.geometryProfile === "fokkerDr1")
+    if (player.frame.geometry?.parts?.wingSegments)
       return { left: layout.wingspan, right: layout.wingspan };
     return {
       left: layout.wingspan + lineExtension(player.parts, "left-wing-0") * 2,
@@ -433,7 +437,7 @@ export class World {
       config,
       anchorId: `${partId}:${config.id}`,
       partId,
-      offset: player.frame.geometryProfile === "fokkerDr1" && mount.centerline?.insertion === "tip-before"
+      offset: mount.centerline?.insertion === "tip-before"
         ? { x: 0, y: .21, z: .56 }
         : mountOffset(mount, config),
       barrelSpacing: mount.role === "turret" ? .3 : .46,
@@ -878,11 +882,8 @@ export class World {
       const tailKind = pool.includes("hunter") && rearEntry("hunter") ? "hunter" : pool.find(rearEntry);
       for (let index = 0; index < count && pool.length; index++) {
         const kind = index === 0 && tailKind ? tailKind : this.random.pick(pool);
-        const profile = npcProfileById(kind, this.era);
-        const side = index % 2 ? -1 : 1;
-        const approach = index === 0 && tailKind ? Math.PI
-          : profile?.behavior.kind === "chase" ? side * 1.05
-          : bearing - p.heading + (index - (count - 1) / 2) * .24;
+        const groupBearing = tailKind ? Math.PI : bearing - p.heading;
+        const approach = groupBearing + (index - (count - 1) / 2) * .18;
         this.requestSpawn(kind, p.heading + approach);
       }
       this.spawnTimer = this.random.range(8, 12);
@@ -919,17 +920,56 @@ export class World {
     const sortie = this.combatSortie;
     if (!sortie) return;
     const t = this.elapsed;
+    if (this.combatScoutId === undefined && sortie.scoutKind) {
+      const openingScout = this.enemies.find(enemy => enemy.batchId === sortie.batches[0]?.id && enemy.sortieRole === "mission");
+      if (openingScout) {
+        this.combatScoutId = openingScout.id;
+        openingScout.scoutContactTime = 0;
+        this.message("侦察机接近", 2.5);
+      }
+    }
+    const scout = this.combatScoutId === undefined ? undefined : this.enemies.find(enemy => enemy.id === this.combatScoutId);
+    if (scout && scout.health > 0 && !this.combatScoutReported) {
+      const contactRange = 28;
+      if (distance(scout, this.player) <= contactRange) scout.scoutContactTime = (scout.scoutContactTime ?? 0) + _dt;
+      else scout.scoutContactTime = 0;
+      const reportTime = sortie.scoutReportTime ?? 5;
+      if ((scout.scoutContactTime ?? 0) >= reportTime) {
+        this.combatScoutReported = true;
+        scout.scoutReported = true;
+        this.message("增援已呼叫 · 2 架", 3);
+        if (!this.combatScoutReinforced) {
+          this.combatScoutReinforced = true;
+          for (let index = 0; index < 2; index++) this.pendingSpawns.push({ kind: "hunter", bearing: this.player.heading + .5 + index * .18, expires: this.elapsed + 20, role: "hunter", batchId: "scout-reinforcement" });
+        }
+      }
+    }
     const due = sortie.batches
-      .filter((formation) => !this.combatScheduled.has(formation.id) && t >= formation.window[0])
+      .filter((formation, index) => {
+        if (this.combatScheduled.has(formation.id)) return false;
+        if (index === 0) return t >= formation.window[0];
+        const previous = this.combatBatchState.get(sortie.batches[index - 1].id);
+        if (!previous?.enteredAt) return false;
+        const previousDuration = sortie.batches[index - 1].window[1] - sortie.batches[index - 1].window[0];
+        return t >= Math.min(previous.clearedAt === undefined ? Infinity : previous.clearedAt + 10, previous.enteredAt + previousDuration);
+      })
       .sort((a, b) => (a.members.some(member => member.role === "boss") ? -1 : 0) - (b.members.some(member => member.role === "boss") ? -1 : 0));
     for (const formation of due) {
       this.combatScheduled.add(formation.id);
-      for (const member of formation.members) {
-        if (!this.canReserveCombat(member.role)) continue;
+      this.combatBatchState.set(formation.id, { memberIds: new Set() });
+      for (const [index, member] of formation.members.entries()) {
+        if (!this.canReserveCombat(member.role)) {
+          if (member.role === "boss") {
+            this.combatScheduled.delete(formation.id);
+            break;
+          }
+          continue;
+        }
         this.pendingSpawns.push({
           kind: member.kind,
-          bearing: this.player.heading + member.bearing,
-          expires: formation.window[1],
+          bearing: this.player.heading + formation.members[0].bearing + (index - (formation.members.length - 1) / 2) * .18,
+          course: this.player.heading + formation.members[0].bearing + Math.PI * .78,
+          expires: member.role === "boss" ? Infinity : formation.window[1],
           role: member.role,
           batchId: formation.id,
         });
@@ -938,6 +978,14 @@ export class World {
     if (t >= this.nextSpawnAttempt) {
       this.nextSpawnAttempt = t + sortie.checkInterval;
       this.placePendingSpawns(t);
+    }
+    if (this.combatScoutId === undefined && sortie.scoutKind) {
+      const openingScout = this.enemies.find(enemy => enemy.batchId === sortie.batches[0]?.id && enemy.sortieRole === "mission");
+      if (openingScout) {
+        this.combatScoutId = openingScout.id;
+        openingScout.scoutContactTime = 0;
+        this.message("侦察机接近", 2.5);
+      }
     }
   }
   private canReserveCombat(role?: FormationRole) {
@@ -951,22 +999,53 @@ export class World {
     }
     return true;
   }
+  private hasRearPursuit() {
+    const p = this.player;
+    return this.enemies.some(e => {
+      if (e.health <= 0 || e.layer !== "air" || e.factionId === "player" || e.formationCourse !== undefined) return false;
+      const dx = p.x - e.x, dz = p.z - e.z;
+      const bearing = Math.atan2(dx, dz);
+      return distance(e, p) < (npcProfileById(e.kind, this.era)?.behavior.engageRadius ?? 0) &&
+        Math.abs(angleDelta(bearing, p.heading)) < Math.PI / 3 &&
+        Math.abs(angleDelta(bearing, e.heading)) < Math.PI / 3;
+    });
+  }
   private placePendingSpawns(t: number) {
     this.pendingSpawns = this.pendingSpawns.filter((request) => {
       if (request.expires < t) return false;
       const profile = npcProfileById(request.kind, this.era);
       const config = profile && combatantById(profile.combatantId);
       if (!profile || !config || !this.hasSpawnBudget(profile, config.layer)) return true;
+      if (!this.mission && config.layer === "air" && this.hasRearPursuit() &&
+          Math.cos(request.bearing - this.player.heading) > 0) return true;
       const actor = this.spawnFromBearing(request.kind, request.bearing, true);
-      if (actor) actor.sortieRole = request.role;
+      if (actor) {
+        actor.sortieRole = request.role;
+        actor.batchId = request.batchId;
+        if (request.batchId) {
+          const state = this.combatBatchState.get(request.batchId);
+          if (state) {
+            state.enteredAt ??= this.elapsed;
+            state.memberIds.add(actor.id);
+          }
+        }
+        if (request.role === "mission" || request.role === "escort") {
+          actor.formationCourse = request.course;
+          actor.heading = actor.prevHeading = request.course ?? actor.heading;
+        }
+      }
       return !actor;
     });
+    for (const state of this.combatBatchState.values()) {
+      if (state.enteredAt !== undefined && state.clearedAt === undefined && state.memberIds.size > 0 &&
+          [...state.memberIds].every(id => !this.enemies.some(enemy => enemy.id === id && enemy.health > 0))) state.clearedAt = this.elapsed;
+    }
   }
   private spawnFromBearing(kind: string, bearing: number, mode: true | "required") {
     const p = this.player;
     // Search beyond the current camera when a candidate remains visible at nominal range.
     for (const range of [36, 42, 46, 54, 64, 76]) {
-      for (const offset of [0, -.34, .34, -.85, .85, Math.PI]) {
+      for (const offset of (mode === "required" || this.mission ? [0, -.34, .34, -.85, .85, Math.PI] : [0, -.09, .09])) {
         const angle = bearing + offset;
         const x = p.x + Math.sin(angle) * range, z = p.z + Math.cos(angle) * range;
         if (mode === "required" && Math.hypot(x, z) >= RULES.boundary) continue;
@@ -1132,6 +1211,13 @@ export class World {
   }
   private updateEnemies(dt: number) {
     const p = this.player;
+    const attackers = this.enemies.filter(e => e.health > 0 && e.runtimeFrame?.model === "air" &&
+      e.factionId !== "player" && e.kind !== "recon_balloon" && e.sortieRole !== "mission" && !this.replayControllers.has(e.id));
+    // Give dedicated combat pilots priority over opportunistic escort fire.
+    const prioritizedAttackers = attackers.sort((a, b) => Number(a.sortieRole === "escort") - Number(b.sortieRole === "escort"));
+    const rotation = prioritizedAttackers.length ? Math.floor(this.elapsed / 4) % prioritizedAttackers.length : 0;
+    const attackSlots = new Set(prioritizedAttackers.slice(rotation).concat(prioritizedAttackers.slice(0, rotation))
+      .slice(0, this.combatSortie?.hunterLimit ?? 4));
     for (const e of [...this.enemies]) {
       const replay = this.replayControllers.get(e.id);
       const profile = replay?.profile ?? npcProfileById(e.kind, this.era);
@@ -1157,16 +1243,31 @@ export class World {
         ? this.enemies.find((other) => other.id !== e.id && other.health > 0 &&
             combatantById(other.configId ?? other.kind)?.tags.includes(behavior.escortAnchorTag!))
         : undefined;
+      const limited = !this.mission && !replay && runtimeFrame.model === "air" && e.factionId !== "player" && e.kind !== "recon_balloon";
+      e.holdFire = limited && !attackSlots.has(e);
       const previousState = e.state;
-      const intent = replay?.controller.sample(this.elapsed) ?? npcIntent(
+      const flyFormation = e.formationCourse !== undefined || e.holdFire;
+      if (flyFormation) {
+        e.state = "cruising";
+        e.tailAttack = false;
+        e.attackWindow = 0;
+        e.warning = 0;
+      }
+      const intent = flyFormation
+        ? { targetHeading: e.formationCourse ?? e.heading, throttle: .45, boost: 0, brake: false, fire: false, bomb: false }
+        : replay?.controller.sample(this.elapsed) ?? npcIntent(
         profile, e, defender, e.age, anchor, runtimeFrame.model === "air" ? runtimeFrame : undefined, dt,
       );
+      if (this.sortieMode === "combat" && e.layer === "air" && !replay) {
+        const canBoost = e.sortieRole === "elite" || e.sortieRole === "boss";
+        intent.boost = canBoost ? intent.boost : 0;
+      }
       if (previousState !== e.state) this.telemetry.record(this.elapsed, "air_phase", { enemy: e.id, phase: e.state });
       if (replay) e.state = intent.fire ? "attacking" : "cruising";
       let target = intent.targetHeading ?? e.heading;
       if (e.layer === "air" && !replay)
         target = separationTarget(target, e, this.enemies.filter((other) => other.layer === "air" && other.health > 0));
-      if (profile.reinforcement && !e.called && e.age > 8 && this.options.director !== false) {
+      if (this.sortieMode !== "combat" && profile.reinforcement && !e.called && e.age > 8 && this.options.director !== false) {
         e.called = true;
         this.requestSpawn(profile.reinforcement, p.heading + .5);
       }
@@ -1294,7 +1395,7 @@ export class World {
     for (const enemy of this.enemies) {
       const assigned = this.mission?.targetFor(enemy.id)?.config.attacks;
       const preferred = assigned ? this.mission?.targets.get(assigned)?.actor : undefined;
-      this.updateMountWeapons(enemy, this.actors, dt, preferred);
+      this.updateMountWeapons(enemy, enemy.holdFire ? [] : this.actors, dt, enemy.holdFire ? undefined : preferred);
     }
   }
 
@@ -1732,6 +1833,7 @@ export class World {
     const config = profile ? combatantById(profile.combatantId) : undefined;
     if (!profile || !config) return;
     this.kills++;
+    this.awardXp(profile.rewards.xp);
     this.score += Math.round(profile.rewards.score * this.combo);
     this.dropGoldReward(e, profile.rewards.coins);
     for (const drop of profile.rewards.drops ?? [])
@@ -2224,7 +2326,7 @@ export class World {
     this.applyRefit(this.player, this.refitLayout, u);
   }
   private applyRefit(p: Player, layout: RefitLayout, u: Upgrade, era = this.refitEra) {
-    const width = p.frame.geometryProfile === "fokkerDr1" ? 1 : wingRefitProfile(p.frame.id)?.width;
+    const width = p.frame.geometry?.parts?.wingSegments ? 1 : wingRefitProfile(p.frame.id)?.width;
     const carriesEquipment = width !== undefined && !u.wingBay && u.parts.some(recipe =>
       (recipe.slot === "leftWing" || recipe.slot === "rightWing") &&
       ["engine", "gun", "turret", "tailGun"].includes(recipe.kind));
@@ -2308,7 +2410,7 @@ export class World {
       }
       const terminal = part.centerline.insertion === "root-before"
         ? p.parts.find(candidate => candidate.id === (side < 0 ? "left_wing" : "right_wing"))
-        : (p.frame.geometryProfile === "fokkerDr1" || p.frame.geometryProfile === "ho229V2") && part.centerline.insertion === "tip-before"
+        : part.centerline.insertion === "tip-before"
         ? p.parts.find(candidate => candidate.centerline?.lineId === part.centerline!.lineId && candidate.centerline.segmentRole === "tip")
         : undefined;
       const parent = carrier ?? (u.wingBay && i > 0 ? newlyAdded[0] : terminal ? p.parts.find(candidate => candidate.id === terminal.parentId) : part.centerline.insertion === "tip-before"
@@ -2363,7 +2465,7 @@ export class World {
         part.health *= 1.1;
       }
     this.applyPlayerCenterlineLayout(p, layout);
-    if (p.frame.geometryProfile !== "ho229V2")
+    if (p.frame.geometry?.layout !== "flyingWing")
       refreshAirframeSilhouette(p.parts, p.stats.wingspan, p.stats.length, p.frame.engines === 4 ? .75 : .48, p.frame.wingCount ?? 1, p.frame.length, this.playerWingSpans(p, layout), p.frame);
     applyWingRefit(p.parts,p.frame.id);
     if (width !== undefined) {

@@ -1,6 +1,10 @@
-import { bodyRadius, sheetLength, sheetSpan, wings } from "../fokkerDr1Sheet";
-import type { AircraftReference } from "./types";
-import { commons } from "./sources";
+import { bodyRadius, sheetLength, sheetSpan, wings } from "./sheet";
+import type { AircraftVariantProfile } from "../types";
+import { commons } from "../sources";
+import { sourcePanels } from "./sources";
+import { rawContours, correctedContours } from "./contours";
+import { evidenceMatrix } from "./evidence";
+import { generationGate, h5Revision, meshAcceptance } from "./acceptance";
 
 export default {
   id: "fokker-dr1",
@@ -112,4 +116,24 @@ export default {
       { view: "front", mismatch: "二维抽象使用椭圆表示机身截面。", classification: "silhouette", change: "正视改用圆形截面，侧视和俯视继续使用拉长轮廓。", evidence: "更新后的二维正视板显示正圆机身截面。" },
     ],
   },
-} satisfies AircraftReference;
+  stageLedger: {
+    stage1: { status: "passed", revision: "dr1-s1-r1", artifacts: ["profile.ts", "sheet.ts"], unresolved: [], decision: "Exact 1917 production layout and neutral flight pose recorded." },
+    stage2: { status: "passed", revision: "dr1-s2-r2", artifacts: ["sources.ts", "three-view", "photos"], unresolved: [], decision: "Drawing and corroborating photographs qualified." },
+    stage3: { status: "passed", revision: "dr1-s3-r3", artifacts: ["contours.ts", "sections.ts", "fokkerReviewPlate.ts"], unresolved: [], decision: "H5 revision dr1-h5-r3 accepted." },
+    stage4: { status: "passed", revision: "dr1-s4-r2", artifacts: ["fokkerDr1Model.ts", "mesh-overlay"], unresolved: [], decision: "Dedicated builder and combat-view checks accepted." },
+  },
+  stage1: { identity: "Fokker Dr.I · 1917 production layout", profilePath: "src/data/aircraft-references/fokker-dr1/profile.ts", schema: "aircraft-reference-pipeline/4-stage" },
+  stage2: { sourceQualification: "Qualified drawing plus Hiller, front-replica and Hahnweide photographs", panelCount: 3 },
+  stage3: { h5Revision: h5Revision.id, reviewDecision: h5Revision.userDecision, symmetryDecision: "The accepted drawing uses centered three-wing and hull relationships. Bilateral geometry follows the recorded mirrored contours." },
+  stage4: { builder: "src/content/3d/fokkerDr1Model.ts", acceptanceRevision: "dr1-s4-r2", runtimeEntry: "heron_09" },
+  sourcePanels,
+  rawContours,
+  correctedContours,
+  evidenceMatrix,
+  generationGate,
+  h5Revision,
+  meshAcceptance,
+  lessonRefs: ["ARP-L001", "ARP-L002", "ARP-L004"],
+  } satisfies AircraftVariantProfile;
+
+

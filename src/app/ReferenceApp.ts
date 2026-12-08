@@ -4,6 +4,7 @@ import { aircraftOverlayPanels, aircraftReferencePreview, aircraftReviewPlate, r
 import { aircraftEffectPlate } from "../content/3d/aircraftEffectPlate";
 import type { ReferenceAircraft } from "../content/3d/AircraftFactory";
 import { button } from "../content/2d/components";
+import { isResearchProfile, registeredSourcePlate } from "../content/2d/registeredSourcePlate";
 import {
   referenceCatalog,
   referenceDetails,
@@ -151,6 +152,25 @@ export class ReferenceApp {
     const { signal } = this.listeners;
     this.outline.addEventListener("change", event => {
       const input = event.target;
+      if (input instanceof HTMLSelectElement && input.matches(".reference-locator-select select")) {
+        const figure = input.closest("figure")!;
+        figure.classList.toggle("has-selected-locator", input.value !== "");
+        for (const mark of figure.querySelectorAll<SVGGElement>("[data-locator]")) {
+          mark.classList.toggle("is-selected", mark.dataset.locator === input.value);
+        }
+        return;
+      }
+      if (input instanceof HTMLSelectElement && input.matches(".reference-part-select")) {
+        const plate = input.closest<HTMLElement>(".aircraft-trace-plate")!;
+        const mode = input.value;
+        plate.dataset.partView = mode;
+        for (const element of plate.querySelectorAll<SVGElement>("[data-part][data-role]")) {
+          const selected = mode === "assembly" || mode === "all" || element.dataset.role === mode ||
+            mode === "part/" + element.dataset.part;
+          element.classList.toggle("reference-part-hidden", !selected);
+        }
+        return;
+      }
       if (!(input instanceof HTMLInputElement) || !input.matches(".mesh-toggle:checked") || this.outline.querySelector(".trace-mesh")) return;
       const { registration } = this.preview;
       const panels = this.reference.study?.panels ?? aircraftOverlayPanels(this.reference.frameId ?? "");
@@ -290,7 +310,7 @@ export class ReferenceApp {
   }
 
   private get reviewPlate() {
-    return this.reference.frameId ? aircraftReviewPlate(this.reference.frameId) : undefined;
+    return aircraftReviewPlate(this.reference.frameId ?? this.reference.id);
   }
 
   private previewBlockReason() {
@@ -308,6 +328,7 @@ export class ReferenceApp {
     const blocked = this.previewBlockReason();
     this.outline.innerHTML = this.reviewPlate
       ? this.reviewPlate(blocked)
+      : isResearchProfile(this.reference) ? registeredSourcePlate(this.reference)
       : `<div class="reference-feature-plate reference-feature-empty"><p>${blocked ?? "待补该变体的抽象三视图。"}</p></div>`;
   }
 

@@ -66,8 +66,9 @@ export function weaponGuides(world: World) {
 function displayGuide(world: World, actor: Player | Enemy, weapon: RuntimeWeapon, shape: NonNullable<ReturnType<typeof envelope>>): WeaponGuide {
   if (shape.turret) {
     const anchor = partAnchor(actor.parts.find(part => part.id === weapon.partId)!);
-    const pivot = localToWorld(world.actorPose(actor), { ...anchor, x: anchor.x + weapon.offset.x,
-      y: anchor.y + weapon.offset.y });
+    // The guide is anchored at the turret's rotation base. The muzzle still
+    // supplies the bearing, since that is the barrel's current orientation.
+    const pivot = localToWorld(world.actorPose(actor), anchor);
     shape = { ...shape, x: pivot.x, y: pivot.y, z: pivot.z };
   }
   const { magazine, thermal } = weapon.config;
